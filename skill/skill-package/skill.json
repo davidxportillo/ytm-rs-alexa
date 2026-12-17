@@ -34,8 +34,7 @@
           ]
         }
       },
-      "isAvailableWorldwide": false,
-      "distributionCountries": [],
+      "isAvailableWorldwide": true,
       "testingInstructions": "Personal development skill. It is never submitted for certification.",
       "category": "STREAMING_SERVICE"
     },
