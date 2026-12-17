@@ -24,6 +24,7 @@ use search::{Search, Searcher};
 const HELP: &str = "\
 usage: ytm-alexa-bridge [--config <path>] [--debug]
        ytm-alexa-bridge --search <words>
+       ytm-alexa-bridge --version
 
   --config <path>  settings file (default: ./bridge.toml if it exists)
   --search <words> look the words up on YouTube Music, print what it finds and quit
@@ -41,6 +42,7 @@ struct Args {
     config: Option<PathBuf>,
     debug: bool,
     search: Option<String>,
+    version: bool,
 }
 
 fn parse_args(mut args: impl Iterator<Item = String>) -> Result<Option<Args>> {
@@ -48,11 +50,13 @@ fn parse_args(mut args: impl Iterator<Item = String>) -> Result<Option<Args>> {
         config: None,
         debug: false,
         search: None,
+        version: false,
     };
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "-h" | "--help" => return Ok(None),
             "--debug" => parsed.debug = true,
+            "-V" | "--version" => parsed.version = true,
             "--search" => {
                 let words: Vec<String> = args.by_ref().collect();
                 anyhow::ensure!(!words.is_empty(), "--search needs some words");
@@ -97,6 +101,10 @@ async fn main() -> Result<()> {
         println!("{HELP}");
         return Ok(());
     };
+    if args.version {
+        println!("ytm-alexa-bridge {}", env!("CARGO_PKG_VERSION"));
+        return Ok(());
+    }
     // Several crates ask for TLS and none should have to pick the crypto for the others.
     // ring has no post-quantum key exchange; that only matters for what a server insists on.
     #[allow(deprecated)]
@@ -130,5 +138,23 @@ async fn main() -> Result<()> {
         _ = player::run(&config.ytm_url, lines, args.debug, link) => Ok(()),
         result = relay::run(&config, handle, &search) => result,
         _ = tokio::signal::ctrl_c() => Ok(()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse(words: &[&str]) -> Result<Option<Args>> {
+        parse_args(words.iter().map(|w| w.to_string()))
+    }
+
+    #[test]
+    fn version_and_help_flags() {
+        assert!(parse(&["--version"]).unwrap().unwrap().version);
+        assert!(parse(&["-V"]).unwrap().unwrap().version);
+        assert!(!parse(&[]).unwrap().unwrap().version);
+        assert!(parse(&["--help"]).unwrap().is_none());
+        assert!(parse(&["--nope"]).is_err());
     }
 }
