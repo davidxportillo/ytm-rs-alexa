@@ -1,10 +1,11 @@
 //! Bridge between the relay and ytm-rs: it connects out to the relay (no open ports) and
 //! talks to ytm-rs on this computer.
 //!
-//! Phase 1, in progress: it keeps both connections up and tells the relay what is playing.
-//! Running commands from the relay comes next.
+//! Phase 1, in progress: it keeps both connections up, tells the relay what is playing and
+//! runs its playback commands. Searching for songs to play comes next.
 
 mod config;
+mod control;
 mod player;
 mod relay;
 mod retry;
@@ -14,7 +15,7 @@ use std::path::PathBuf;
 
 use anyhow::{Context, Result};
 use tokio::io::{AsyncBufReadExt, BufReader};
-use tokio::sync::{mpsc, watch};
+use tokio::sync::mpsc;
 
 use config::Config;
 
@@ -91,11 +92,11 @@ async fn main() -> Result<()> {
         tokio::spawn(read_stdin(tx));
         rx
     });
-    let (now_tx, now_rx) = watch::channel(None);
+    let (handle, link) = player::channels();
 
     tokio::select! {
-        _ = player::run(&config.ytm_url, lines, args.debug, now_tx) => Ok(()),
-        result = relay::run(&config, now_rx) => result,
+        _ = player::run(&config.ytm_url, lines, args.debug, link) => Ok(()),
+        result = relay::run(&config, handle) => result,
         _ = tokio::signal::ctrl_c() => Ok(()),
     }
 }

@@ -17,22 +17,63 @@ const MAX_INCOMING: usize = 4 * 1024 * 1024;
 /// Typed commands, in `--debug` mode.
 pub type Lines = mpsc::UnboundedReceiver<String>;
 
-/// Stay connected to ytm-rs for as long as the program runs. `now` always holds what
-/// the last snapshot said is playing.
-pub async fn run(
-    url: &str,
-    mut lines: Option<Lines>,
-    debug: bool,
+/// What the rest of the bridge sees of ytm-rs.
+pub struct Handle {
+    /// The latest snapshot, or `None` while not connected.
+    pub snapshot: watch::Receiver<Option<Snapshot>>,
+    /// What is playing, which only changes when the song or its pause does.
+    pub now: watch::Receiver<Option<NowPlaying>>,
+    commands: mpsc::UnboundedSender<Command>,
+}
+
+impl Handle {
+    /// Queue a command for ytm-rs. `false` if the connection is gone for good.
+    pub fn send(&self, command: Command) -> bool {
+        self.commands.send(command).is_ok()
+    }
+}
+
+/// The side of [`Handle`] that [`run`] drives.
+pub struct Link {
+    snapshot: watch::Sender<Option<Snapshot>>,
     now: watch::Sender<Option<NowPlaying>>,
-) {
+    commands: mpsc::UnboundedReceiver<Command>,
+    // Keeps `commands` open while no one holds a `Handle`.
+    _keepalive: mpsc::UnboundedSender<Command>,
+}
+
+pub fn channels() -> (Handle, Link) {
+    let (snapshot_tx, snapshot) = watch::channel(None);
+    let (now_tx, now) = watch::channel(None);
+    let (commands_tx, commands) = mpsc::unbounded_channel();
+    (
+        Handle {
+            snapshot,
+            now,
+            commands: commands_tx.clone(),
+        },
+        Link {
+            snapshot: snapshot_tx,
+            now: now_tx,
+            commands,
+            _keepalive: commands_tx,
+        },
+    )
+}
+
+/// Stay connected to ytm-rs for as long as the program runs.
+pub async fn run(url: &str, mut lines: Option<Lines>, debug: bool, mut link: Link) {
     let mut backoff = Backoff::new();
     loop {
-        match session(url, &mut lines, debug, &now, &mut backoff).await {
+        match session(url, &mut lines, debug, &mut link, &mut backoff).await {
             Ok(()) => eprintln!("ytm-rs closed the connection"),
             Err(e) => eprintln!("{e:#}"),
         }
         // Whatever was playing is not known to be playing now.
-        now.send_if_modified(|n| n.take().is_some());
+        link.snapshot.send_replace(None);
+        link.now.send_if_modified(|n| n.take().is_some());
+        // Commands queued for the connection that just ended are stale.
+        while link.commands.try_recv().is_ok() {}
         let wait = backoff.next_wait();
         eprintln!("ytm-rs: reconnecting in {:.1}s", wait.as_secs_f32());
         tokio::time::sleep(wait).await;
@@ -50,7 +91,7 @@ async fn session(
     url: &str,
     lines: &mut Option<Lines>,
     debug: bool,
-    now: &watch::Sender<Option<NowPlaying>>,
+    link: &mut Link,
     backoff: &mut Backoff,
 ) -> Result<()> {
     let config = WebSocketConfig::default()
@@ -77,11 +118,12 @@ async fn session(
                             println!("{snapshot}");
                         }
                         let playing = snapshot.now_playing();
-                        now.send_if_modified(|n| {
+                        link.now.send_if_modified(|n| {
                             let changed = *n != playing;
                             *n = playing;
                             changed
                         });
+                        link.snapshot.send_replace(Some(snapshot));
                     }
                     Err(e) => eprintln!("unreadable snapshot: {e}"),
                 },
@@ -90,6 +132,10 @@ async fn session(
                 Some(Ok(_)) => {}
                 Some(Err(e)) => return Err(e).context("connection to ytm-rs lost"),
             },
+            Some(cmd) = link.commands.recv() => write
+                .send(Message::text(cmd.to_json()))
+                .await
+                .context("can't send the command to ytm-rs")?,
             line = next_line(lines) => match line {
                 None => *lines = None,
                 Some(line) if line.trim().is_empty() => {}

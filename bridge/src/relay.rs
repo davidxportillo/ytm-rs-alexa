@@ -16,6 +16,8 @@ use ytm_alexa_protocol::{
 };
 
 use crate::config::Config;
+use crate::control;
+use crate::player::Handle;
 use crate::retry::Backoff;
 
 /// The relay answers the text `ping` with `pong` without waking up.
@@ -28,11 +30,10 @@ const CLOSE_REPLACED: u16 = 4000;
 const CLOSE_BAD_VERSION: u16 = 4001;
 
 /// Stay connected to the relay. It only returns for a reason retrying can't fix.
-pub async fn run(config: &Config, now: watch::Receiver<Option<NowPlaying>>) -> Result<()> {
-    let mut now = now;
+pub async fn run(config: &Config, mut handle: Handle) -> Result<()> {
     let mut backoff = Backoff::new();
     loop {
-        match session(config, &mut now, &mut backoff).await {
+        match session(config, &mut handle, &mut backoff).await {
             Ok(Ended::Dropped) => eprintln!("relay: connection closed"),
             Ok(Ended::Fatal(why)) => bail!("{why}"),
             Err(e) => eprintln!("relay: {e:#}"),
@@ -50,11 +51,7 @@ enum Ended {
     Fatal(String),
 }
 
-async fn session(
-    config: &Config,
-    now: &mut watch::Receiver<Option<NowPlaying>>,
-    backoff: &mut Backoff,
-) -> Result<Ended> {
+async fn session(config: &Config, handle: &mut Handle, backoff: &mut Backoff) -> Result<Ended> {
     let mut request = config.relay_url.as_str().into_client_request()?;
     let mut auth = HeaderValue::from_str(&format!("Bearer {}", config.token))
         .context("the token has characters a header can't hold")?;
@@ -86,7 +83,7 @@ async fn session(
     let state = |now: &watch::Receiver<Option<NowPlaying>>| FromBridge::State {
         now: now.borrow().clone(),
     };
-    send(&mut write, &state(now)).await?;
+    send(&mut write, &state(&handle.now)).await?;
 
     let mut ticker = tokio::time::interval(KEEPALIVE);
     ticker.set_missed_tick_behavior(MissedTickBehavior::Delay);
@@ -98,7 +95,10 @@ async fn session(
                 match msg {
                     Some(Ok(Message::Text(text))) if text.as_str() == "pong" => {}
                     Some(Ok(Message::Text(text))) => match decode::<Request>(text.as_str()) {
-                        Ok(request) => send(&mut write, &answer(request)).await?,
+                        Ok(request) => {
+                            let answer = answer(handle, request).await;
+                            send(&mut write, &answer).await?;
+                        }
                         Err(e) => eprintln!("relay: unreadable message: {e}"),
                     },
                     Some(Ok(Message::Close(frame))) => return Ok(closed(frame)),
@@ -107,11 +107,11 @@ async fn session(
                     Some(Err(e)) => return Err(e).context("connection lost"),
                 }
             }
-            changed = now.changed() => {
+            changed = handle.now.changed() => {
                 if changed.is_err() {
                     return Ok(Ended::Fatal("lost the connection to ytm-rs for good".into()));
                 }
-                send(&mut write, &state(now)).await?;
+                send(&mut write, &state(&handle.now)).await?;
             }
             _ = ticker.tick() => {
                 if last_heard.elapsed() > SILENCE_LIMIT {
@@ -134,14 +134,15 @@ where
         .context("can't send to the relay")
 }
 
-/// Commands arrive with a later issue; until then every request gets an honest "no".
-fn answer(request: Request) -> FromBridge {
-    eprintln!("relay: ignoring {:?}, not implemented yet", request.command);
+/// Do what the relay asked, and tell it how it went.
+async fn answer(handle: &mut Handle, request: Request) -> FromBridge {
+    let outcome = control::execute(handle, &request.command).await;
+    if let Outcome::Error { kind } = &outcome {
+        eprintln!("relay: {:?} failed: {kind:?}", request.command);
+    }
     FromBridge::Response(Response {
         id: request.id,
-        outcome: Outcome::Error {
-            kind: ytm_alexa_protocol::ErrorKind::Internal,
-        },
+        outcome,
     })
 }
 
