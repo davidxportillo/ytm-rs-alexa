@@ -101,7 +101,7 @@ ask deploy
 ```
 
 `ask deploy` creates the skill and prints its ID, which starts with `amzn1.ask.skill.`. (It
-is also in the Alexa developer console, and in `skill/.ask/ask-states.json`.) Tell the relay,
+is also in the Alexa developer console, and in `skill/.ask/ask-states.json` if your ASK CLI version writes it.) Tell the relay,
 so it only accepts requests for your skill:
 
 ```sh
