@@ -52,6 +52,11 @@ npx wrangler deploy
 The first build takes a few minutes (it compiles `worker-build`). When it ends it prints the
 Worker's address, like `https://ytm-alexa-relay.YOUR-SUBDOMAIN.workers.dev`. Keep it.
 
+If wrangler says it could not register a `workers.dev` subdomain, open the Workers page of the
+Cloudflare dashboard, pick a name there (it becomes part of your relay's address), and run
+`npx wrangler deploy` again. The first minutes after a new subdomain, the address may fail with
+a TLS error until Cloudflare issues its certificate; wait a few minutes.
+
 Give it the token:
 
 ```sh
