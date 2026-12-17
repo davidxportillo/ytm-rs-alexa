@@ -1,0 +1,12 @@
+# The relay is a standalone crate (wasm32 target, deployed with wrangler) and is
+# deliberately not a member of this workspace.
+[workspace]
+resolver = "3"
+members = ["bridge", "protocol"]
+exclude = ["relay"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+license = "GPL-3.0-only"
+publish = false

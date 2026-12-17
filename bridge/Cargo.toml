@@ -1,0 +1,10 @@
+[package]
+name = "ytm-alexa-bridge"
+description = "Connects the relay to ytm-rs on this computer"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ytm-alexa-protocol = { path = "../protocol" }

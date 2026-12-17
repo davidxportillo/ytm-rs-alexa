@@ -1,0 +1,9 @@
+[package]
+name = "ytm-alexa-protocol"
+description = "Messages shared by the bridge and the relay"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
