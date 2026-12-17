@@ -25,21 +25,20 @@ jobs:
       # The relay uses the protocol crate from wasm, so it has to keep compiling there.
       - run: cargo clippy -p ytm-alexa-protocol --target wasm32-unknown-unknown -- -D warnings
 
-  # The relay arrives with phase 1. Enable this job once relay/Cargo.toml exists.
-  # relay:
-  #   name: relay (wasm32)
-  #   runs-on: ubuntu-latest
-  #   defaults:
-  #     run:
-  #       working-directory: relay
-  #   steps:
-  #     - uses: actions/checkout@v4
-  #     - uses: dtolnay/rust-toolchain@stable
-  #       with:
-  #         targets: wasm32-unknown-unknown
-  #         components: rustfmt, clippy
-  #     - uses: Swatinem/rust-cache@v2
-  #       with:
-  #         workspaces: relay
-  #     - run: cargo fmt --check
-  #     - run: cargo clippy --target wasm32-unknown-unknown -- -D warnings
+  relay:
+    name: relay (wasm32)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: relay
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: relay
+      - run: cargo fmt --check
+      - run: cargo clippy --target wasm32-unknown-unknown -- -D warnings
