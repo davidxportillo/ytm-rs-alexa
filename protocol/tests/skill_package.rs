@@ -217,6 +217,22 @@ fn manifest_is_ready_for_the_ask_cli_without_secrets() {
             "{locale}: the no-affiliation notice is gone"
         );
     }
+    // Amazon refuses a manifest whose category is not on its list (the first deploy did).
+    // https://developer.amazon.com/en-US/docs/alexa/smapi/skill-manifest.html, "Category enumeration".
+    const CATEGORIES: [&str; 5] = [
+        "STREAMING_SERVICE",
+        "MUSIC_AND_AUDIO_ACCESSORIES",
+        "MUSIC_AND_AUDIO_KNOWLEDGE_AND_TRIVIA",
+        "MUSIC_INFO_REVIEWS_AND_RECOGNITION_SERVICE",
+        "SMART_HOME",
+    ];
+    let category = manifest["publishingInformation"]["category"]
+        .as_str()
+        .unwrap();
+    assert!(
+        CATEGORIES.contains(&category),
+        "{category} is not a category Amazon accepts (see the list in this test)"
+    );
     // A placeholder to fill in, never a real address.
     let uri = manifest["apis"]["custom"]["endpoint"]["uri"]
         .as_str()
