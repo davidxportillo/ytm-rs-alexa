@@ -222,42 +222,60 @@ async fn play<S: Searcher>(
         };
     }
 
-    // Last first, so each one goes in right after the playing song and they end up in order.
-    for song in songs.iter().rev() {
-        let queued = ytm::Command::Enqueue {
-            id: song.id.clone(),
-            next: true,
-        };
+    // With nothing loaded, ytm-rs starts the first song it is given by itself, so the rest
+    // follow it at the end of the queue, in order. Otherwise the last goes first, so each one
+    // lands right after the playing song and they end up in order.
+    let empty = before.id.is_none();
+    let sends: Vec<ytm::Command> = if empty {
+        songs
+            .iter()
+            .enumerate()
+            .map(|(n, song)| ytm::Command::Enqueue {
+                id: song.id.clone(),
+                next: n == 0,
+            })
+            .collect()
+    } else {
+        songs
+            .iter()
+            .rev()
+            .map(|song| ytm::Command::Enqueue {
+                id: song.id.clone(),
+                next: true,
+            })
+            .collect()
+    };
+    for queued in sends {
         if !handle.send(queued) {
             return error(ErrorKind::PlayerUnavailable);
         }
     }
     let id = first.id.clone();
-    let landed = |now: &Snapshot| now.up_next.first().is_some_and(|item| item.id == id);
+    let is_current = |now: &Snapshot| now.id.as_deref() == Some(id.as_str());
+    let landed =
+        |now: &Snapshot| is_current(now) || now.up_next.first().is_some_and(|item| item.id == id);
     if let Err(kind) = wait_for(handle, ENQUEUE_WITHIN, landed).await {
         return error(kind);
     }
-    let Some(index) = handle
-        .snapshot
-        .borrow()
-        .as_ref()
-        .and_then(|now| now.up_next.first().map(|item| item.index))
-    else {
-        return error(ErrorKind::Internal);
-    };
-    let jump = ytm::Command::Jump {
-        index,
-        id: Some(first.id.clone()),
-    };
-    if !handle.send(jump) {
-        return error(ErrorKind::PlayerUnavailable);
-    }
-    if let Err(kind) = wait_for(handle, CONFIRM_WITHIN, |now| {
-        now.id.as_deref() == Some(id.as_str())
-    })
-    .await
-    {
-        return error(kind);
+    let waiting_at = handle.snapshot.borrow().as_ref().and_then(|now| {
+        if is_current(now) {
+            None
+        } else {
+            now.up_next.first().map(|item| item.index)
+        }
+    });
+    // Already current when ytm-rs started it by itself; otherwise it is first in line.
+    if let Some(index) = waiting_at {
+        let jump = ytm::Command::Jump {
+            index,
+            id: Some(first.id.clone()),
+        };
+        if !handle.send(jump) {
+            return error(ErrorKind::PlayerUnavailable);
+        }
+        if let Err(kind) = wait_for(handle, CONFIRM_WITHIN, is_current).await {
+            return error(kind);
+        }
     }
     match resume(handle).await {
         Ok(()) => done,
@@ -544,6 +562,11 @@ mod tests {
                             self.queue.len()
                         };
                         self.queue.insert(at, id);
+                        // Like ytm-rs: with nothing loaded, the first song added just starts.
+                        if self.index.is_none() {
+                            self.index = Some(0);
+                            self.playing = true;
+                        }
                     }
                     ytm::Command::Jump { index, id } => {
                         if id.is_none_or(|id| self.queue.get(index) == Some(&id)) {
@@ -637,12 +660,46 @@ mod tests {
     async fn play_with_nothing_loaded() {
         local()
             .run_until(async {
-                let (mut handle, _log) = simulated(&[], None, false, false);
+                let (mut handle, log) = simulated(&[], None, false, false);
                 tokio::task::yield_now().await;
                 let out = execute(&mut handle, &found(&["newnewnew01"]), &play_song("x")).await;
                 assert!(matches!(out, Outcome::Done { playing: Some(_) }), "{out:?}");
                 assert_eq!(current(&handle).as_deref(), Some("newnewnew01"));
                 assert!(handle.snapshot.borrow().as_ref().unwrap().playing);
+                // ytm-rs started it by itself, so there was nothing to jump to.
+                assert_eq!(
+                    *log.borrow(),
+                    [ytm::Command::Enqueue {
+                        id: "newnewnew01".into(),
+                        next: true
+                    }]
+                );
+            })
+            .await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_artist_with_nothing_loaded_starts_with_the_first_and_queues_the_rest() {
+        local()
+            .run_until(async {
+                let (mut handle, log) = simulated(&[], None, false, false);
+                tokio::task::yield_now().await;
+                let command = Command::Play {
+                    query: "a".into(),
+                    kind: PlayKind::Artist,
+                };
+                let ids = ["song0000001", "song0000002", "song0000003"];
+                let out = execute(&mut handle, &found(&ids), &command).await;
+                assert!(matches!(out, Outcome::Done { .. }), "{out:?}");
+                let snapshot = handle.snapshot.borrow().clone().unwrap();
+                assert_eq!(snapshot.id.as_deref(), Some("song0000001"));
+                let next: Vec<_> = snapshot.up_next.iter().map(|i| i.id.as_str()).collect();
+                assert_eq!(next, ["song0000002", "song0000003"]);
+                assert!(
+                    !log.borrow()
+                        .iter()
+                        .any(|c| matches!(c, ytm::Command::Jump { .. }))
+                );
             })
             .await;
     }

@@ -36,6 +36,11 @@ Sin `openssl` sirven 32 o más caracteres aleatorios (un gestor de contraseñas 
 En ytm-rs abre Ajustes › Connections y activa el control remoto. Viene apagado y solo escucha
 en `127.0.0.1:26540`, dentro de tu computadora.
 
+El "pon X" por voz necesita un ytm-rs reciente: el comando `enqueue`, del que depende, está en
+las compilaciones nightly de la 0.4.3 y posteriores. La versión 0.4.2 responde a pausa,
+siguiente, volumen y similares, pero ignora `enqueue` en silencio, y "pon X" falla con "Algo
+salió mal". Mira la versión en la página Acerca de de ytm-rs.
+
 ## 3. Despliega el relay
 
 ```sh

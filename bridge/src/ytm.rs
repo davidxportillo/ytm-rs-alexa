@@ -91,7 +91,10 @@ impl Snapshot {
 
     /// What the relay needs to know, or `None` when nothing is loaded.
     pub fn now_playing(&self) -> Option<NowPlaying> {
-        self.id.as_ref()?;
+        // A restored session can have a song loaded and no queue, and so no id.
+        if self.id.is_none() && self.title.is_empty() {
+            return None;
+        }
         Some(NowPlaying {
             title: self.title.clone(),
             artist: self.artist.clone(),
@@ -323,6 +326,20 @@ mod tests {
                 playing: true
             })
         );
+    }
+
+    #[test]
+    fn a_song_without_a_queue_still_counts_as_loaded() {
+        // What ytm-rs 0.4.2 sends: no id, index or up_next at all.
+        let s = Snapshot::parse(
+            r#"{"title":"Song","artist":"Artist","album":"Album","cover_url":null,
+                "playing":false,"liked":false,"disliked":false,"repeat":"off","shuffle":false,
+                "volume":0.93,"position":44,"duration":171}"#,
+        )
+        .unwrap();
+        assert_eq!(s.id, None);
+        let now = s.now_playing().unwrap();
+        assert_eq!((now.title.as_str(), now.playing), ("Song", false));
     }
 
     #[test]
