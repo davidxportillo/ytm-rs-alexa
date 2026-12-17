@@ -1,0 +1,145 @@
+# Guía de instalación
+
+> **No oficial y experimental.** Sin afiliación con YouTube, Google, Amazon ni el proyecto
+> ytm-rs. [Read in English](install.md)
+>
+> **Estado real:** cada pieza se probó por separado, con simulaciones en lugar de las demás.
+> La cadena completa, con un Echo real y un ytm-rs real, todavía no se ha ejecutado. Es
+> probable que encuentres detalles por pulir; avísame si pasa.
+
+Vas a montar tres cosas, cada una en tu propia cuenta: un relay en Cloudflare (gratis), un
+puente en la computadora donde corre ytm-rs y una skill de Alexa en modo desarrollo. La skill
+nunca se publica: solo la pueden usar los Echo con la sesión de tu cuenta de Amazon.
+
+Necesitas: [ytm-rs](https://github.com/grapedjuice/ytm-rs), una cuenta gratuita de
+[Cloudflare](https://dash.cloudflare.com/sign-up), una cuenta de
+[desarrollador de Amazon](https://developer.amazon.com/) (la misma de tu Echo), Rust estable con
+el target `wasm32-unknown-unknown` y Node.js 22 o superior.
+
+```sh
+git clone https://github.com/davidxportillo/ytm-rs-alexa   # o tu fork
+cd ytm-rs-alexa
+```
+
+## 1. Crea un token
+
+Un secreto compartido entre el relay y el puente. No lo subas a git.
+
+```sh
+openssl rand -hex 32
+```
+
+Sin `openssl` sirven 32 o más caracteres aleatorios (un gestor de contraseñas los genera).
+
+## 2. Activa el control remoto en ytm-rs
+
+En ytm-rs abre Ajustes › Connections y activa el control remoto. Viene apagado y solo escucha
+en `127.0.0.1:26540`, dentro de tu computadora.
+
+## 3. Despliega el relay
+
+```sh
+cd relay
+npx wrangler login
+npx wrangler deploy
+```
+
+La primera compilación tarda unos minutos (compila `worker-build`). Al terminar imprime la
+dirección del Worker, algo como `https://ytm-alexa-relay.TU-SUBDOMINIO.workers.dev`. Guárdala.
+
+Dale el token:
+
+```sh
+npx wrangler secret put TOKEN
+```
+
+Compruébalo. `bridge_connected` es `false` porque todavía no hay puente:
+
+```sh
+curl -H "Authorization: Bearer TU_TOKEN" https://ytm-alexa-relay.TU-SUBDOMINIO.workers.dev/status
+```
+
+## 4. Ejecuta el puente
+
+```sh
+cd ..                                  # de vuelta a la raíz del repo
+cp bridge.example.toml bridge.toml     # git ignora bridge.toml
+```
+
+Edita `bridge.toml`: pon en `relay_url` la dirección de tu Worker con `wss://` y `/bridge`
+(`wss://ytm-alexa-relay.TU-SUBDOMINIO.workers.dev/bridge`) y en `token` tu token. Con ytm-rs
+abierto:
+
+```sh
+cargo run --release -p ytm-alexa-bridge
+```
+
+Repite la petición a `/status`: ahora `bridge_connected` debe ser `true`. El puente se
+reconecta solo si se cae la red o se reinicia el relay, y no abre puertos. Con `--debug` muestra
+lo que envía y recibe. Para probar solo la búsqueda:
+`cargo run --release -p ytm-alexa-bridge -- --search bad bunny`.
+
+(Más adelante habrá binarios ya compilados.)
+
+## 5. Crea la skill
+
+Instala el [ASK CLI](https://developer.amazon.com/es-MX/docs/alexa/smapi/quick-start-alexa-skills-kit-command-line-interface.html)
+y vincúlalo a tu cuenta de desarrollador:
+
+```sh
+npm install -g ask-cli
+ask configure
+```
+
+En `skill/skill-package/skill.json` cambia el endpoint de ejemplo
+`https://YOUR-RELAY.YOUR-SUBDOMAIN.workers.dev/alexa` por la dirección de tu relay seguida de
+`/alexa`. No subas ese cambio a git. Luego:
+
+```sh
+cd skill
+ask deploy
+```
+
+`ask deploy` crea la skill e imprime su ID, que empieza con `amzn1.ask.skill.` (también está
+en la consola de desarrollador de Alexa y en `skill/.ask/ask-states.json`, si tu versión del ASK CLI lo escribe). Díselo al relay para
+que solo acepte peticiones de tu skill:
+
+```sh
+cd ../relay
+npx wrangler secret put ALEXA_SKILL_ID
+```
+
+Mientras no lo pongas, el relay rechaza todas las peticiones de Alexa.
+
+Si la consola dice que el certificado del endpoint no se acepta, cambia `sslCertificateType` a
+`Trusted` en `skill.json` y vuelve a desplegar.
+
+## 6. Pruébala
+
+Di "Alexa, pídele a rust music que ponga Bad Bunny". También puedes escribir la frase en la
+pestaña Test de la consola de desarrollador. La música suena en la computadora, no en el Echo.
+Las frases disponibles están en
+[`skill/`](../skill/skill-package/interactionModels/custom/es-MX.json).
+
+Cada comando empieza con el nombre de la skill, por ejemplo "Alexa, dile a rust music que
+pause", porque Alexa solo deja actuar a una skill mientras hablas con ella.
+
+## Cuando algo falla
+
+| Lo que dice Alexa | Qué significa |
+| --- | --- |
+| "Tu computadora no está conectada." | El puente no está corriendo o no llega al relay. Revisa `/status`, el token y `relay_url`. |
+| "No puedo hablar con ytm-rs." | ytm-rs está cerrado o el control remoto está apagado (paso 2). |
+| "ytm-rs no respondió a tiempo." | El relay espera 6 segundos; la búsqueda o ytm-rs tardaron demasiado. Inténtalo otra vez. |
+| "No encontré eso." | La búsqueda no halló nada. Dilo de otra forma. |
+| "Todavía no puedo poner playlists." | El puente aún no soporta playlists. |
+| "Hubo un problema con la respuesta de la skill" (palabras de Alexa) | El relay rechazó o falló. Ejecuta `npx wrangler tail` en `relay/` y busca `alexa request refused`; indica qué comprobación falló. Lo habitual es un `ALEXA_SKILL_ID` equivocado o un endpoint que no termina en `/alexa`. |
+
+Para cambiar el nombre de invocación, edita `invocationName` en los dos archivos de
+`skill/skill-package/interactionModels/custom/` y vuelve a desplegar. No hay que tocar código.
+
+## Privacidad
+
+El relay ve tus comandos y el título y artista de la canción actual (para responder "qué está
+sonando"). No guarda nada en disco. La búsqueda de canciones corre en tu computadora, desde tu
+propia IP. El token y `bridge.toml` no salen de tus máquinas.

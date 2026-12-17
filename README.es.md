@@ -10,8 +10,9 @@ Controla [ytm-rs](https://github.com/grapedjuice/ytm-rs) con tu voz a través de
 
 ## Estado
 
-**Fase 0: base del proyecto.** Todavía no hay nada que instalar. El plan completo está en
-[ROADMAP.md](ROADMAP.md).
+**Fase 1: control por voz, en curso.** El puente, el relay y la skill están escritos y probados
+por piezas; la cadena completa todavía no se ha ejecutado con un Echo real. Para montarlo, lee la
+[guía de instalación](docs/install.es.md). El plan completo está en [ROADMAP.md](ROADMAP.md).
 
 ## Qué podrá hacer
 

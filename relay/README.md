@@ -30,7 +30,7 @@ state is dropped when the bridge disconnects.
 
 ## Token
 
-Every route except `/` needs `Authorization: Bearer <token>`, where the token is the `TOKEN`
+Every route except `/` and `/alexa` needs `Authorization: Bearer <token>`, where the token is the `TOKEN`
 secret shared by the skill, the relay and the bridge. The check runs in the Worker, before the
 Durable Object wakes up. If `TOKEN` is missing or shorter than 32 characters the relay answers
 500 to everything instead of running open.

@@ -10,8 +10,9 @@ Control [ytm-rs](https://github.com/grapedjuice/ytm-rs) with your voice through 
 
 ## Status
 
-**Phase 0: project foundation.** There is nothing to install yet. See [ROADMAP.md](ROADMAP.md)
-(in Spanish) for the full plan.
+**Phase 1: voice control, in progress.** The bridge, relay and skill are written and tested
+piece by piece; the whole chain has not been run with a real Echo yet. To set it up, read the
+[install guide](docs/install.md). See [ROADMAP.md](ROADMAP.md) (in Spanish) for the full plan.
 
 ## What it will do
 
