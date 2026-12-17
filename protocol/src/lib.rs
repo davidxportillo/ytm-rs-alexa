@@ -91,6 +91,10 @@ pub enum ErrorKind {
     Invalid,
     /// The bridge failed in a way the user can't act on.
     Internal,
+    /// Said by the relay: no bridge is connected, so the computer is off or offline.
+    BridgeOffline,
+    /// Said by the relay: the bridge didn't answer in time.
+    Timeout,
 }
 
 /// How the bridge answers a [`Request`].
@@ -235,6 +239,12 @@ mod tests {
             Outcome::Error {
                 kind: ErrorKind::NotFound,
             },
+            Outcome::Error {
+                kind: ErrorKind::BridgeOffline,
+            },
+            Outcome::Error {
+                kind: ErrorKind::Timeout,
+            },
         ] {
             round_trip(FromBridge::Response(Response { id: 1, outcome }));
         }
@@ -269,6 +279,13 @@ mod tests {
             }))
             .unwrap(),
             r#"{"type":"response","id":2,"outcome":{"type":"done"}}"#
+        );
+        assert_eq!(
+            encode(&Outcome::Error {
+                kind: ErrorKind::BridgeOffline
+            })
+            .unwrap(),
+            r#"{"type":"error","kind":"bridge_offline"}"#
         );
         assert_eq!(
             encode(&FromBridge::Hello { version: 1 }).unwrap(),
