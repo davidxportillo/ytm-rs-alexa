@@ -2,3 +2,11 @@
 # In production use: npx wrangler secret put TOKEN
 # Generate one with: openssl rand -hex 32
 TOKEN=replace-me-with-at-least-32-random-characters
+
+# The skill's ID, from the Alexa developer console or `ask deploy` (starts with amzn1.ask.skill.).
+# Requests for any other skill are refused. In production: npx wrangler secret put ALEXA_SKILL_ID
+ALEXA_SKILL_ID=amzn1.ask.skill.replace-me
+
+# Only for trying /alexa with curl under `wrangler dev`: skips Amazon's signature check.
+# It is ignored unless the request is to 127.0.0.1 or localhost. Never set it on a deployed Worker.
+# ALEXA_SKIP_VERIFICATION=true

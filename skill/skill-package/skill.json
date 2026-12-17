@@ -42,7 +42,7 @@
     "apis": {
       "custom": {
         "endpoint": {
-          "uri": "https://YOUR-SKILL-WORKER.YOUR-SUBDOMAIN.workers.dev/alexa",
+          "uri": "https://YOUR-RELAY.YOUR-SUBDOMAIN.workers.dev/alexa",
           "sslCertificateType": "Wildcard"
         }
       }

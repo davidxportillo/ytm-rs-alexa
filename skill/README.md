@@ -1,8 +1,9 @@
 # Skill
 
 The Alexa side: the voice model and the manifest, as an [ASK CLI](https://developer.amazon.com/en-US/docs/alexa/smapi/quick-start-alexa-skills-kit-command-line-interface.html)
-v2 project. The backend that answers Alexa's requests (a Rust Worker) is a separate issue and
-will live next to this folder.
+v2 project. There is no separate backend to deploy: the endpoint is `/alexa` on the relay
+Worker (`relay/`), which checks that the request is Amazon's, turns the intent into a command
+and answers in the language of the request.
 
 ```
 skill/
@@ -44,7 +45,8 @@ as `one`.
 ## Before you deploy
 
 - **Endpoint.** `skill-package/skill.json` has a placeholder URL. Put in the address of your
-  skill backend before `ask deploy`, and do not commit it. `sslCertificateType` is `Wildcard`,
+  relay, ending in `/alexa`, before `ask deploy`, and do not commit it. Give the relay your
+  skill's ID as the `ALEXA_SKILL_ID` secret (`relay/README.md`). `sslCertificateType` is `Wildcard`,
   which is fine for a skill in development and not for one that is published; if Alexa rejects
   it, try `Trusted`.
 - **Never published.** The skill stays in development mode, in your own Amazon developer

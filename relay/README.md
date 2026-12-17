@@ -6,13 +6,14 @@ Object (`Home`) holds the bridge's WebSocket, which makes it fit the Workers fre
 
 ## Routes
 
-All but `/` need the token (see below).
+All but `/` and `/alexa` need the token (see below).
 
 | Route | What it does |
 | --- | --- |
 | `GET /bridge` (WebSocket) | The bridge connects here. One at a time: a newer one replaces the old one (close code 4000). A protocol version the relay doesn't know is closed with 4001. |
 | `POST /command` | The skill sends a `Command` (see `protocol/`) as JSON and gets an `Outcome` back as JSON. |
 | `GET /status` | `{"bridge_connected": true|false}` |
+| `POST /alexa` | The skill's endpoint. Alexa calls it; it answers with speech in the language of the request. Doesn't use the token: see below. |
 
 `/command` forwards the command to the bridge and waits up to 6 seconds, because Alexa gives a
 skill about 8. The body is always an `Outcome`; the status says how it went:
@@ -55,3 +56,27 @@ cargo clippy --target wasm32-unknown-unknown -- -D warnings
 ```
 
 This crate is not part of the root Cargo workspace on purpose: it only builds for wasm32.
+
+## The skill endpoint
+
+`POST /alexa` is what the Alexa skill points at, so there is only one thing to deploy. Alexa can't
+send a bearer token, so a request is accepted only when all of this holds:
+
+- `SignatureCertChainUrl` is under `https://s3.amazonaws.com/echo.api/`, which is where Amazon
+  publishes its signing certificates.
+- The chain at that address is valid now, is for `echo-api.amazon.com`, and ends at a root in
+  Mozilla's trust list (`webpki-roots`). Chains are checked again after six hours.
+- `Signature-256` is that certificate's RSA-SHA256 signature of the exact body. `Signature`
+  (SHA-1) is not accepted.
+- The request's `timestamp` is within 150 seconds of now.
+- Its application ID is the `ALEXA_SKILL_ID` setting: no other skill's request gets through.
+
+Whatever fails gets `400` and a line in the Workers log saying why (never the body or the token).
+Without `ALEXA_SKILL_ID` the relay answers `500` instead of running open.
+
+An intent becomes a `Command` for the bridge (`skill/README.md` has the table), and the bridge's
+answer becomes a short sentence in `es` or `en`, from the request's locale.
+
+To try the wording locally without a real Alexa request, put `ALEXA_SKIP_VERIFICATION=true` in
+`.dev.vars`. It only works for requests to `127.0.0.1` or `localhost`, and the skill ID is still
+checked.
