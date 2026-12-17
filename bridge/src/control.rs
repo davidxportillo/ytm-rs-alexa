@@ -21,8 +21,9 @@ const VOLUME_TOLERANCE: f32 = 0.02;
 const CONFIRM_WITHIN: Duration = Duration::from_secs(2);
 /// Adding a song makes ytm-rs look it up first, which takes longer.
 const ENQUEUE_WITHIN: Duration = Duration::from_secs(3);
-/// "Play <artist>" queues this many of the artist's top songs.
-const ARTIST_SONGS: usize = 10;
+/// "Play <artist>" queues this many of the artist's top songs. Each takes about half a second
+/// to queue, one after the other, and the relay gives the whole request about six seconds.
+const ARTIST_SONGS: usize = 5;
 
 #[derive(Debug, PartialEq)]
 pub enum Plan {
@@ -51,6 +52,10 @@ fn target_volume(command: &Command, snap: &Snapshot) -> Option<f32> {
     }
 }
 
+fn changed_song(before: &Snapshot, now: &Snapshot) -> bool {
+    now.id != before.id || now.index != before.index
+}
+
 /// Whether `now` looks like `command` was carried out, starting from `before`.
 pub fn satisfied(command: &Command, before: &Snapshot, now: &Snapshot) -> bool {
     if let Some(target) = target_volume(command, before) {
@@ -59,7 +64,9 @@ pub fn satisfied(command: &Command, before: &Snapshot, now: &Snapshot) -> bool {
     match command {
         Command::Pause => !now.playing,
         Command::Resume => now.playing,
-        Command::Next | Command::Previous => now.id != before.id || now.index != before.index,
+        Command::Next => changed_song(before, now),
+        // Past the first few seconds, ytm-rs restarts the song instead of going back.
+        Command::Previous => changed_song(before, now) || now.position < before.position,
         Command::Like => now.liked,
         Command::Shuffle { on } => now.shuffle == *on,
         Command::Repeat { mode } => now.repeat == wire_repeat(*mode),
@@ -226,37 +233,36 @@ async fn play<S: Searcher>(
     // follow it at the end of the queue, in order. Otherwise the last goes first, so each one
     // lands right after the playing song and they end up in order.
     let empty = before.id.is_none();
-    let sends: Vec<ytm::Command> = if empty {
-        songs
-            .iter()
-            .enumerate()
-            .map(|(n, song)| ytm::Command::Enqueue {
-                id: song.id.clone(),
-                next: n == 0,
-            })
-            .collect()
+    let steps: Vec<(&Song, bool)> = if empty {
+        songs.iter().zip((0..).map(|n| n == 0)).collect()
     } else {
-        songs
-            .iter()
-            .rev()
-            .map(|song| ytm::Command::Enqueue {
-                id: song.id.clone(),
-                next: true,
-            })
-            .collect()
+        songs.iter().rev().map(|song| (song, true)).collect()
     };
-    for queued in sends {
+    // One at a time: ytm-rs looks each song up online before it queues it, so several sent
+    // together would land in whatever order the answers come back.
+    for (song, next) in steps {
+        let queued = ytm::Command::Enqueue {
+            id: song.id.clone(),
+            next,
+        };
         if !handle.send(queued) {
             return error(ErrorKind::PlayerUnavailable);
+        }
+        let want = song.id.as_str();
+        let arrived = |now: &Snapshot| {
+            now.id.as_deref() == Some(want)
+                || if next {
+                    now.up_next.first().is_some_and(|item| item.id == want)
+                } else {
+                    now.up_next.iter().any(|item| item.id == want)
+                }
+        };
+        if let Err(kind) = wait_for(handle, ENQUEUE_WITHIN, arrived).await {
+            return error(kind);
         }
     }
     let id = first.id.clone();
     let is_current = |now: &Snapshot| now.id.as_deref() == Some(id.as_str());
-    let landed =
-        |now: &Snapshot| is_current(now) || now.up_next.first().is_some_and(|item| item.id == id);
-    if let Err(kind) = wait_for(handle, ENQUEUE_WITHIN, landed).await {
-        return error(kind);
-    }
     let waiting_at = handle.snapshot.borrow().as_ref().and_then(|now| {
         if is_current(now) {
             None
@@ -395,6 +401,22 @@ mod tests {
         assert!(!satisfied(&Command::Next, &before, &before));
         assert!(satisfied(&Command::Next, &before, &after));
         assert!(satisfied(&Command::Previous, &before, &after));
+    }
+
+    #[test]
+    fn previous_also_counts_when_the_song_restarts() {
+        let before = Snapshot {
+            position: 40,
+            ..snap()
+        };
+        let restarted = Snapshot {
+            position: 0,
+            ..snap()
+        };
+        assert!(satisfied(&Command::Previous, &before, &restarted));
+        // Playing on is not going back, and a restart is not skipping ahead.
+        assert!(!satisfied(&Command::Previous, &restarted, &before));
+        assert!(!satisfied(&Command::Next, &before, &restarted));
     }
 
     #[test]
