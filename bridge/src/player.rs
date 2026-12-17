@@ -35,9 +35,9 @@ impl Handle {
 
 /// The side of [`Handle`] that [`run`] drives.
 pub struct Link {
-    snapshot: watch::Sender<Option<Snapshot>>,
-    now: watch::Sender<Option<NowPlaying>>,
-    commands: mpsc::UnboundedReceiver<Command>,
+    pub(crate) snapshot: watch::Sender<Option<Snapshot>>,
+    pub(crate) now: watch::Sender<Option<NowPlaying>>,
+    pub(crate) commands: mpsc::UnboundedReceiver<Command>,
     // Keeps `commands` open while no one holds a `Handle`.
     _keepalive: mpsc::UnboundedSender<Command>,
 }

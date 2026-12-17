@@ -37,7 +37,7 @@ Echo ──voz──> Skill de Alexa ──comando──> Relay (Cloudflare Work
   - `jump` (`value` = índice en la cola, `id` opcional para confirmar la canción)
   - `enqueue` (`value` = ID de video de YouTube de 11 caracteres; `"next": true` la pone a continuación)
   - `remove` (`value` = índice, `id` opcional), `move` (`value` = desde, `to` = hacia, `id` opcional)
-- No existe un comando de búsqueda. Para "pon X": el puente busca y obtiene el ID, manda `enqueue` con `"next": true` y luego `next`. Un comando de búsqueda nativo es el PR que se propone en la fase 2.
+- No existe un comando de búsqueda. Para "pon X": el puente busca y obtiene el ID, manda `enqueue` con `"next": true`, espera a verlo al inicio de `up_next` y manda `jump` a ese índice con su `id`. No usa `next`, porque con aleatorio activo saltaría a otra canción. Un comando de búsqueda nativo es el PR que se propone en la fase 2.
 
 Si el protocolo cambia, la fuente de verdad es `src/remote.rs` en la rama `main` de ytm-rs, incluidos sus tests.
 

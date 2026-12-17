@@ -19,6 +19,7 @@ use crate::config::Config;
 use crate::control;
 use crate::player::Handle;
 use crate::retry::Backoff;
+use crate::search::Searcher;
 
 /// The relay answers the text `ping` with `pong` without waking up.
 const KEEPALIVE: Duration = Duration::from_secs(30);
@@ -30,10 +31,10 @@ const CLOSE_REPLACED: u16 = 4000;
 const CLOSE_BAD_VERSION: u16 = 4001;
 
 /// Stay connected to the relay. It only returns for a reason retrying can't fix.
-pub async fn run(config: &Config, mut handle: Handle) -> Result<()> {
+pub async fn run<S: Searcher>(config: &Config, mut handle: Handle, search: &S) -> Result<()> {
     let mut backoff = Backoff::new();
     loop {
-        match session(config, &mut handle, &mut backoff).await {
+        match session(config, &mut handle, search, &mut backoff).await {
             Ok(Ended::Dropped) => eprintln!("relay: connection closed"),
             Ok(Ended::Fatal(why)) => bail!("{why}"),
             Err(e) => eprintln!("relay: {e:#}"),
@@ -51,7 +52,12 @@ enum Ended {
     Fatal(String),
 }
 
-async fn session(config: &Config, handle: &mut Handle, backoff: &mut Backoff) -> Result<Ended> {
+async fn session<S: Searcher>(
+    config: &Config,
+    handle: &mut Handle,
+    search: &S,
+    backoff: &mut Backoff,
+) -> Result<Ended> {
     let mut request = config.relay_url.as_str().into_client_request()?;
     let mut auth = HeaderValue::from_str(&format!("Bearer {}", config.token))
         .context("the token has characters a header can't hold")?;
@@ -96,7 +102,7 @@ async fn session(config: &Config, handle: &mut Handle, backoff: &mut Backoff) ->
                     Some(Ok(Message::Text(text))) if text.as_str() == "pong" => {}
                     Some(Ok(Message::Text(text))) => match decode::<Request>(text.as_str()) {
                         Ok(request) => {
-                            let answer = answer(handle, request).await;
+                            let answer = answer(handle, search, request).await;
                             send(&mut write, &answer).await?;
                         }
                         Err(e) => eprintln!("relay: unreadable message: {e}"),
@@ -135,8 +141,8 @@ where
 }
 
 /// Do what the relay asked, and tell it how it went.
-async fn answer(handle: &mut Handle, request: Request) -> FromBridge {
-    let outcome = control::execute(handle, &request.command).await;
+async fn answer<S: Searcher>(handle: &mut Handle, search: &S, request: Request) -> FromBridge {
+    let outcome = control::execute(handle, search, &request.command).await;
     if let Outcome::Error { kind } = &outcome {
         eprintln!("relay: {:?} failed: {kind:?}", request.command);
     }

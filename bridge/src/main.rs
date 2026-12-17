@@ -2,13 +2,14 @@
 //! talks to ytm-rs on this computer.
 //!
 //! Phase 1, in progress: it keeps both connections up, tells the relay what is playing and
-//! runs its playback commands. Searching for songs to play comes next.
+//! runs its commands, including searching YouTube Music for songs to play.
 
 mod config;
 mod control;
 mod player;
 mod relay;
 mod retry;
+mod search;
 mod ytm;
 
 use std::path::PathBuf;
@@ -18,11 +19,15 @@ use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::sync::mpsc;
 
 use config::Config;
+use search::{Search, Searcher};
 
 const HELP: &str = "\
 usage: ytm-alexa-bridge [--config <path>] [--debug]
+       ytm-alexa-bridge --search <words>
 
   --config <path>  settings file (default: ./bridge.toml if it exists)
+  --search <words> look the words up on YouTube Music, print what it finds and quit
+                   (a way to check this computer can search)
   --debug          print every ytm-rs snapshot and send the commands you type:
                    toggle, next, prev, volume_up, volume_down, shuffle,
                    set_volume <0.0-1.0>, seek <seconds>, like [on|off], dislike [on|off],
@@ -35,17 +40,24 @@ See bridge.example.toml.";
 struct Args {
     config: Option<PathBuf>,
     debug: bool,
+    search: Option<String>,
 }
 
 fn parse_args(mut args: impl Iterator<Item = String>) -> Result<Option<Args>> {
     let mut parsed = Args {
         config: None,
         debug: false,
+        search: None,
     };
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "-h" | "--help" => return Ok(None),
             "--debug" => parsed.debug = true,
+            "--search" => {
+                let words: Vec<String> = args.by_ref().collect();
+                anyhow::ensure!(!words.is_empty(), "--search needs some words");
+                parsed.search = Some(words.join(" "));
+            }
             "--config" => {
                 parsed.config = Some(args.next().context("--config needs a path")?.into());
             }
@@ -85,7 +97,25 @@ async fn main() -> Result<()> {
         println!("{HELP}");
         return Ok(());
     };
+    // Several crates ask for TLS and none should have to pick the crypto for the others.
+    // ring has no post-quantum key exchange; that only matters for what a server insists on.
+    #[allow(deprecated)]
+    rustls::crypto::ring::default_provider()
+        .install_default()
+        .map_err(|_| anyhow::anyhow!("a TLS provider was already installed"))?;
+
+    if let Some(words) = args.search {
+        let songs = Search::new()?.songs(&words).await?;
+        if songs.is_empty() {
+            println!("nothing found for {words:?}");
+        }
+        for song in songs {
+            println!("{}  {} - {}", song.id, song.title, song.artist);
+        }
+        return Ok(());
+    }
     let config = load_config(args.config)?;
+    let search = Search::new()?;
 
     let lines = args.debug.then(|| {
         let (tx, rx) = mpsc::unbounded_channel();
@@ -95,8 +125,10 @@ async fn main() -> Result<()> {
     let (handle, link) = player::channels();
 
     tokio::select! {
+        // Read what the first search needs now, while nobody is waiting for it.
+        () = async { search.warm_up().await; std::future::pending().await } => Ok(()),
         _ = player::run(&config.ytm_url, lines, args.debug, link) => Ok(()),
-        result = relay::run(&config, handle) => result,
+        result = relay::run(&config, handle, &search) => result,
         _ = tokio::signal::ctrl_c() => Ok(()),
     }
 }
