@@ -4,8 +4,28 @@ A Cloudflare Worker written in Rust with [workers-rs](https://github.com/cloudfl
 adapted from the ytm-rs "Jam" server (`server/` in ytm-rs, GPL-3.0). One SQLite-backed Durable
 Object (`Home`) holds the bridge's WebSocket, which makes it fit the Workers free plan.
 
-Status: skeleton. The bridge can connect to `/bridge`, and `/status` says whether it is
-connected. Forwarding the skill's commands is a separate issue.
+## Routes
+
+All but `/` need the token (see below).
+
+| Route | What it does |
+| --- | --- |
+| `GET /bridge` (WebSocket) | The bridge connects here. One at a time: a newer one replaces the old one (close code 4000). A protocol version the relay doesn't know is closed with 4001. |
+| `POST /command` | The skill sends a `Command` (see `protocol/`) as JSON and gets an `Outcome` back as JSON. |
+| `GET /status` | `{"bridge_connected": true|false}` |
+
+`/command` forwards the command to the bridge and waits up to 6 seconds, because Alexa gives a
+skill about 8. The body is always an `Outcome`; the status says how it went:
+
+| Status | Outcome | When |
+| --- | --- | --- |
+| 200 | whatever the bridge answered | the bridge answered |
+| 400 | `error` / `invalid` | the body isn't a valid command |
+| 503 | `error` / `bridge_offline` | no bridge is connected, or it left while the request waited |
+| 504 | `error` / `timeout` | the bridge didn't answer in time |
+
+`whats_playing` is answered from the state the bridge last reported, without asking it. That
+state is dropped when the bridge disconnects.
 
 ## Token
 

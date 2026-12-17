@@ -741,6 +741,8 @@ dependencies = [
 name = "ytm-alexa-relay"
 version = "0.0.0"
 dependencies = [
+ "futures-channel",
+ "futures-util",
  "serde_json",
  "worker",
  "ytm-alexa-protocol",
