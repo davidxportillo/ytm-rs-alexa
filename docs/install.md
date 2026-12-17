@@ -137,6 +137,17 @@ ponga Bad Bunny"). You can also type the phrase in the Test tab of the Alexa dev
 The music plays on the computer, not on the Echo. The full list of phrases is in
 [`skill/`](../skill/skill-package/interactionModels/custom/en-US.json).
 
+**Alexa+ can block it.** In our tests, with Alexa+ on, Alexa refused the skill with "Sorry, that is
+not supported on this device" (in Spanish, "este dispositivo no es compatible"), sometimes and not
+others, without ever calling the relay, while the developer console worked. After leaving Alexa+
+(say "Alexa, exit Alexa+", or follow Amazon's steps) it worked every time. This is what we saw on
+one account, not something Amazon documents, and Alexa+ may be fixed in the future. If you can't
+leave it, adding the word "skill" at the end ("Alexa, open rust music skill") made it work in our
+tests. Use "ask ..." or "pídele a ...", not only "open", if Alexa treats the name as an app.
+
+The skill stays open after a command, so you can follow with "pause", "next" or "volume up"
+without saying its name again. It closes itself after a few seconds of silence.
+
 Every command starts with the skill's name, as in "Alexa, tell rust music to pause", because
 Alexa lets a skill act only while you are talking to it.
 

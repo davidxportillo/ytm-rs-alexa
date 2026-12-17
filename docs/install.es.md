@@ -137,6 +137,18 @@ pestaña Test de la consola de desarrollador. La música suena en la computadora
 Las frases disponibles están en
 [`skill/`](../skill/skill-package/interactionModels/custom/es-MX.json).
 
+**Alexa+ puede bloquearla.** En nuestras pruebas, con Alexa+ activado, Alexa rechazaba la skill con
+"este dispositivo no es compatible" (en inglés, "Sorry, that is not supported on this device"), a
+veces sí y a veces no, sin llegar a llamar al relay, mientras la consola de desarrollador
+funcionaba. Al salir de Alexa+ ("Alexa, exit Alexa+", o los pasos de Amazon) funcionó siempre. Es lo
+que vimos en una cuenta, no algo que Amazon documente, y puede cambiar con Alexa+. Si no puedes
+salir, añadir la palabra "skill" al final ("Alexa, abre rust music skill") la hizo funcionar en
+nuestras pruebas. Usa "pídele a ..." o "ask ...", y no solo "abre", si Alexa toma el nombre por
+una app.
+
+La skill se queda abierta después de un comando, así que puedes seguir con "pausa", "siguiente" o
+"sube el volumen" sin repetir el nombre. Se cierra sola tras unos segundos de silencio.
+
 Cada comando empieza con el nombre de la skill, por ejemplo "Alexa, dile a rust music que
 pause", porque Alexa solo deja actuar a una skill mientras hablas con ella.
 
