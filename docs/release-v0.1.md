@@ -15,6 +15,12 @@ fase como terminada ni etiquetes `v0.1.0` hasta que el punto 2 salga bien.
 
 ## 2. Probar la cadena completa
 
+**Hecho el 17 de diciembre de 2026** con un Echo real, un ytm-rs nightly y el relay desplegado en
+Cloudflare, con Alexa+ desactivado: abrir la skill, "pon X", pausa, siguiente, volumen y encadenar
+comandos funcionan. Sigue pendiente la lista de abajo en inglés y la prueba con el puente apagado.
+Alexa a veces se confunde y abre otra cosa en lugar de la skill; es de su reconocimiento del nombre,
+no del código, y queda como limitación conocida.
+
 Sigue [`install.es.md`](install.es.md) en tu cuenta y anota cada paso que no funcione, para
 corregir la guía. Pruebas mínimas, con ytm-rs abierto y el puente conectado:
 
