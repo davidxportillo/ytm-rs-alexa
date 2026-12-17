@@ -204,15 +204,16 @@ fn resolved_id(slot: &Slot) -> Option<String> {
         .map(|v| v.value.id.clone())
 }
 
-/// Alexa's response. When the session stays open the text is also the reprompt.
-pub fn response(text: Option<&str>, end: bool) -> Value {
+/// Alexa's response. With a `reprompt` the session stays open and Alexa listens for the next
+/// command, saying that text if nobody speaks; without one the session ends.
+pub fn response(text: Option<&str>, reprompt: Option<&str>) -> Value {
     let Some(text) = text else {
         return json!({ "version": "1.0", "response": {} });
     };
     let speech = json!({ "type": "PlainText", "text": text });
-    let mut response = json!({ "outputSpeech": speech, "shouldEndSession": end });
-    if !end {
-        response["reprompt"] = json!({ "outputSpeech": speech });
+    let mut response = json!({ "outputSpeech": speech, "shouldEndSession": reprompt.is_none() });
+    if let Some(reprompt) = reprompt {
+        response["reprompt"] = json!({ "outputSpeech": { "type": "PlainText", "text": reprompt } });
     }
     json!({ "version": "1.0", "response": response })
 }
@@ -429,7 +430,7 @@ mod tests {
 
     #[test]
     fn responses_are_what_alexa_expects() {
-        let ending = response(Some("Hola."), true);
+        let ending = response(Some("Hola."), None);
         assert_eq!(ending["version"], "1.0");
         assert_eq!(
             ending["response"]["outputSpeech"],
@@ -437,14 +438,15 @@ mod tests {
         );
         assert_eq!(ending["response"]["shouldEndSession"], true);
         assert!(ending["response"].get("reprompt").is_none());
-        let open = response(Some("¿Qué pongo?"), false);
+        let open = response(Some("Pausado."), Some("¿Algo más?"));
         assert_eq!(open["response"]["shouldEndSession"], false);
+        assert_eq!(open["response"]["outputSpeech"]["text"], "Pausado.");
         assert_eq!(
             open["response"]["reprompt"]["outputSpeech"]["text"],
-            "¿Qué pongo?"
+            "¿Algo más?"
         );
         assert_eq!(
-            response(None, true),
+            response(None, None),
             json!({ "version": "1.0", "response": {} })
         );
     }

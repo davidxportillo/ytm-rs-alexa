@@ -356,15 +356,21 @@ async fn alexa_endpoint(mut req: Request, env: &Env) -> Result<Response> {
     }
 
     let lang = envelope.lang();
-    let (text, end) = match envelope.step() {
-        Step::Speak { text, end } => (Some(text), end),
-        Step::Silent => (None, true),
+    // A command leaves the skill open for the next one, so "pause" or "next" don't each need
+    // the skill's name again; Alexa closes it itself when nobody speaks.
+    let (text, reprompt) = match envelope.step() {
+        Step::Speak { text, end } => {
+            let reprompt = (!end).then(|| text.clone());
+            (Some(text), reprompt)
+        }
+        Step::Silent => (None, None),
         Step::Run(command) => {
             let outcome = ask_home(env, &command).await;
-            (Some(speech::reply(lang, &command, &outcome)), true)
+            let reprompt = speech::keeps_listening(&outcome).then(|| speech::anything_else(lang));
+            (Some(speech::reply(lang, &command, &outcome)), reprompt)
         }
     };
-    Response::from_json(&alexa::response(text.as_deref(), end))
+    Response::from_json(&alexa::response(text.as_deref(), reprompt.as_deref()))
 }
 
 /// Everything Alexa's docs ask an HTTPS endpoint to check about a request, apart from

@@ -68,6 +68,22 @@ pub fn help(lang: Lang) -> String {
     )
 }
 
+/// What Alexa says if nobody speaks after a command, before it closes the skill.
+pub fn anything_else(lang: Lang) -> String {
+    lang.pick("Anything else?", "¿Algo más?")
+}
+
+/// Whether the session should stay open for another command after this outcome. It
+/// shouldn't when nothing more can work right now: the computer is off or ytm-rs is gone.
+pub fn keeps_listening(outcome: &Outcome) -> bool {
+    !matches!(
+        outcome,
+        Outcome::Error {
+            kind: ErrorKind::BridgeOffline | ErrorKind::PlayerUnavailable | ErrorKind::Timeout
+        }
+    )
+}
+
 pub fn goodbye(lang: Lang) -> String {
     lang.pick("Goodbye.", "Hasta luego.")
 }
@@ -188,6 +204,19 @@ mod tests {
             artist: "Bad Bunny".into(),
             playing,
         }
+    }
+
+    #[test]
+    fn the_session_stays_open_unless_nothing_can_work() {
+        let error = |kind| Outcome::Error { kind };
+        assert!(keeps_listening(&Outcome::Done { playing: None }));
+        assert!(keeps_listening(&Outcome::NowPlaying { now: None }));
+        assert!(keeps_listening(&error(ErrorKind::NotFound)));
+        assert!(keeps_listening(&error(ErrorKind::NothingPlaying)));
+        assert!(!keeps_listening(&error(ErrorKind::BridgeOffline)));
+        assert!(!keeps_listening(&error(ErrorKind::PlayerUnavailable)));
+        assert!(!keeps_listening(&error(ErrorKind::Timeout)));
+        assert_ne!(anything_else(Lang::En), anything_else(Lang::Es));
     }
 
     #[test]
