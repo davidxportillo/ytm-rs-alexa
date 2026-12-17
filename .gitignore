@@ -1,0 +1,29 @@
+# Rust
+target/
+**/target/
+
+# Cloudflare Workers / wrangler
+relay/build/
+relay/.wrangler/
+relay/node_modules/
+.dev.vars
+.wrangler/
+
+# Secrets and local config (copy the .example files and fill them in)
+.env
+.env.*
+!*.example
+bridge.toml
+!bridge.example.toml
+
+# Alexa Skills Kit CLI local state
+skill/.ask/
+
+# Editors and OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Local bootstrap helper, not part of the project
+PRIMER_PROMPT.md
