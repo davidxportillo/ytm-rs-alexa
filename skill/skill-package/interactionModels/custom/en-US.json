@@ -1,0 +1,237 @@
+{
+  "interactionModel": {
+    "languageModel": {
+      "invocationName": "rust music",
+      "intents": [
+        {
+          "name": "AMAZON.CancelIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.HelpIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.StopIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.NavigateHomeIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.FallbackIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.PauseIntent",
+          "samples": [
+            "pause",
+            "pause the music",
+            "pause it"
+          ]
+        },
+        {
+          "name": "AMAZON.ResumeIntent",
+          "samples": [
+            "resume",
+            "resume the music",
+            "continue",
+            "keep playing",
+            "unpause"
+          ]
+        },
+        {
+          "name": "AMAZON.NextIntent",
+          "samples": [
+            "next",
+            "next song",
+            "skip",
+            "skip this song",
+            "play the next song"
+          ]
+        },
+        {
+          "name": "AMAZON.PreviousIntent",
+          "samples": [
+            "previous",
+            "previous song",
+            "go back",
+            "play the previous song"
+          ]
+        },
+        {
+          "name": "AMAZON.ShuffleOnIntent",
+          "samples": [
+            "shuffle",
+            "shuffle on",
+            "turn shuffle on"
+          ]
+        },
+        {
+          "name": "AMAZON.ShuffleOffIntent",
+          "samples": [
+            "shuffle off",
+            "turn shuffle off",
+            "stop shuffling"
+          ]
+        },
+        {
+          "name": "PlaySongIntent",
+          "slots": [
+            {
+              "name": "query",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "play {query}",
+            "play the song {query}",
+            "put on {query}",
+            "play me {query}"
+          ]
+        },
+        {
+          "name": "PlayArtistIntent",
+          "slots": [
+            {
+              "name": "query",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "play music by {query}",
+            "play songs by {query}",
+            "play something by {query}",
+            "play the artist {query}"
+          ]
+        },
+        {
+          "name": "PlayPlaylistIntent",
+          "slots": [
+            {
+              "name": "query",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "play the playlist {query}",
+            "play my playlist {query}",
+            "start the playlist {query}"
+          ]
+        },
+        {
+          "name": "VolumeUpIntent",
+          "samples": [
+            "volume up",
+            "turn it up",
+            "turn the volume up",
+            "raise the volume",
+            "louder"
+          ]
+        },
+        {
+          "name": "VolumeDownIntent",
+          "samples": [
+            "volume down",
+            "turn it down",
+            "turn the volume down",
+            "lower the volume",
+            "quieter"
+          ]
+        },
+        {
+          "name": "SetVolumeIntent",
+          "slots": [
+            {
+              "name": "percent",
+              "type": "AMAZON.NUMBER"
+            }
+          ],
+          "samples": [
+            "set the volume to {percent} percent",
+            "set volume to {percent}",
+            "volume to {percent} percent",
+            "volume {percent} percent"
+          ]
+        },
+        {
+          "name": "LikeIntent",
+          "samples": [
+            "like this song",
+            "i like this song",
+            "i love this song",
+            "thumbs up",
+            "like it"
+          ]
+        },
+        {
+          "name": "RepeatModeIntent",
+          "slots": [
+            {
+              "name": "mode",
+              "type": "RepeatMode"
+            }
+          ],
+          "samples": [
+            "repeat {mode}",
+            "set repeat to {mode}",
+            "turn repeat {mode}",
+            "loop {mode}"
+          ]
+        },
+        {
+          "name": "WhatsPlayingIntent",
+          "samples": [
+            "what's playing",
+            "what is playing",
+            "what song is this",
+            "what's playing right now",
+            "who sings this",
+            "what am i listening to"
+          ]
+        }
+      ],
+      "types": [
+        {
+          "name": "RepeatMode",
+          "values": [
+            {
+              "id": "off",
+              "name": {
+                "value": "off",
+                "synonyms": [
+                  "none",
+                  "disabled"
+                ]
+              }
+            },
+            {
+              "id": "all",
+              "name": {
+                "value": "all",
+                "synonyms": [
+                  "everything",
+                  "the playlist",
+                  "the queue"
+                ]
+              }
+            },
+            {
+              "id": "one",
+              "name": {
+                "value": "one",
+                "synonyms": [
+                  "this song",
+                  "the song",
+                  "current song",
+                  "this track"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

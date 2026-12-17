@@ -1,0 +1,59 @@
+{
+  "manifest": {
+    "manifestVersion": "1.0",
+    "publishingInformation": {
+      "locales": {
+        "en-US": {
+          "name": "Rust Music",
+          "summary": "Voice control for ytm-rs on your own computer. Unofficial.",
+          "description": "An unofficial, open-source addon that controls the ytm-rs music player on your own computer with your voice. Music plays on that computer, not on the Echo. Not affiliated with YouTube, Google, Amazon or ytm-rs.",
+          "examplePhrases": [
+            "Alexa, ask rust music to play Bad Bunny",
+            "Alexa, tell rust music to pause",
+            "Alexa, ask rust music what's playing"
+          ],
+          "keywords": [
+            "music",
+            "ytm-rs",
+            "player"
+          ]
+        },
+        "es-MX": {
+          "name": "Rust Music",
+          "summary": "Control por voz de ytm-rs en tu propia computadora. No oficial.",
+          "description": "Un addon no oficial y de código abierto que controla con tu voz el reproductor ytm-rs de tu computadora. La música suena en esa computadora, no en el Echo. No está afiliado a YouTube, Google, Amazon ni ytm-rs.",
+          "examplePhrases": [
+            "Alexa, pídele a rust music que ponga Bad Bunny",
+            "Alexa, dile a rust music que pause",
+            "Alexa, pregúntale a rust music qué está sonando"
+          ],
+          "keywords": [
+            "música",
+            "ytm-rs",
+            "reproductor"
+          ]
+        }
+      },
+      "isAvailableWorldwide": false,
+      "distributionCountries": [],
+      "testingInstructions": "Personal development skill. It is never submitted for certification.",
+      "category": "MUSIC_AND_AUDIO"
+    },
+    "apis": {
+      "custom": {
+        "endpoint": {
+          "uri": "https://YOUR-SKILL-WORKER.YOUR-SUBDOMAIN.workers.dev/alexa",
+          "sslCertificateType": "Wildcard"
+        }
+      }
+    },
+    "permissions": [],
+    "privacyAndCompliance": {
+      "allowsPurchases": false,
+      "usesPersonalInfo": false,
+      "isChildDirected": false,
+      "isExportCompliant": true,
+      "containsAds": false
+    }
+  }
+}

@@ -1,0 +1,253 @@
+{
+  "interactionModel": {
+    "languageModel": {
+      "invocationName": "rust music",
+      "intents": [
+        {
+          "name": "AMAZON.CancelIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.HelpIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.StopIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.NavigateHomeIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.FallbackIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.PauseIntent",
+          "samples": [
+            "pausa",
+            "pausa la música",
+            "pausar la música",
+            "pon pausa"
+          ]
+        },
+        {
+          "name": "AMAZON.ResumeIntent",
+          "samples": [
+            "continúa",
+            "continuar",
+            "reanuda",
+            "reanudar",
+            "sigue",
+            "que siga",
+            "sigue con la música"
+          ]
+        },
+        {
+          "name": "AMAZON.NextIntent",
+          "samples": [
+            "siguiente",
+            "siguiente canción",
+            "pasa a la siguiente",
+            "salta esta canción",
+            "cambia de canción"
+          ]
+        },
+        {
+          "name": "AMAZON.PreviousIntent",
+          "samples": [
+            "anterior",
+            "canción anterior",
+            "regresa",
+            "pon la anterior",
+            "regresa a la canción anterior"
+          ]
+        },
+        {
+          "name": "AMAZON.ShuffleOnIntent",
+          "samples": [
+            "aleatorio",
+            "modo aleatorio",
+            "activa el aleatorio",
+            "pon en aleatorio",
+            "reproducción aleatoria"
+          ]
+        },
+        {
+          "name": "AMAZON.ShuffleOffIntent",
+          "samples": [
+            "desactiva el aleatorio",
+            "quita el aleatorio",
+            "apaga el aleatorio",
+            "sin aleatorio"
+          ]
+        },
+        {
+          "name": "PlaySongIntent",
+          "slots": [
+            {
+              "name": "query",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "pon {query}",
+            "pon la canción {query}",
+            "ponme {query}",
+            "reproduce {query}",
+            "toca {query}",
+            "quiero escuchar {query}"
+          ]
+        },
+        {
+          "name": "PlayArtistIntent",
+          "slots": [
+            {
+              "name": "query",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "pon música de {query}",
+            "pon canciones de {query}",
+            "reproduce música de {query}",
+            "ponme algo de {query}",
+            "quiero escuchar música de {query}"
+          ]
+        },
+        {
+          "name": "PlayPlaylistIntent",
+          "slots": [
+            {
+              "name": "query",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "pon la playlist {query}",
+            "pon la lista {query}",
+            "pon mi lista {query}",
+            "reproduce la playlist {query}",
+            "reproduce mi lista {query}"
+          ]
+        },
+        {
+          "name": "VolumeUpIntent",
+          "samples": [
+            "sube el volumen",
+            "subir volumen",
+            "más fuerte",
+            "más alto",
+            "súbele",
+            "sube la música"
+          ]
+        },
+        {
+          "name": "VolumeDownIntent",
+          "samples": [
+            "baja el volumen",
+            "bajar volumen",
+            "más bajo",
+            "más quedito",
+            "bájale",
+            "baja la música"
+          ]
+        },
+        {
+          "name": "SetVolumeIntent",
+          "slots": [
+            {
+              "name": "percent",
+              "type": "AMAZON.NUMBER"
+            }
+          ],
+          "samples": [
+            "pon el volumen al {percent} por ciento",
+            "volumen al {percent} por ciento",
+            "pon el volumen en {percent}",
+            "ajusta el volumen al {percent} por ciento"
+          ]
+        },
+        {
+          "name": "LikeIntent",
+          "samples": [
+            "me gusta esta canción",
+            "me gusta",
+            "dale me gusta",
+            "dale like",
+            "me encanta esta canción"
+          ]
+        },
+        {
+          "name": "RepeatModeIntent",
+          "slots": [
+            {
+              "name": "mode",
+              "type": "RepeatMode"
+            }
+          ],
+          "samples": [
+            "repite {mode}",
+            "repetir {mode}",
+            "pon repetir en {mode}",
+            "activa repetir {mode}"
+          ]
+        },
+        {
+          "name": "WhatsPlayingIntent",
+          "samples": [
+            "qué está sonando",
+            "qué suena",
+            "qué canción es esta",
+            "qué canción es",
+            "quién canta esto",
+            "qué estoy escuchando"
+          ]
+        }
+      ],
+      "types": [
+        {
+          "name": "RepeatMode",
+          "values": [
+            {
+              "id": "off",
+              "name": {
+                "value": "apagado",
+                "synonyms": [
+                  "desactivado",
+                  "nada",
+                  "ninguna"
+                ]
+              }
+            },
+            {
+              "id": "all",
+              "name": {
+                "value": "todo",
+                "synonyms": [
+                  "todas",
+                  "la lista",
+                  "la cola",
+                  "todas las canciones"
+                ]
+              }
+            },
+            {
+              "id": "one",
+              "name": {
+                "value": "una",
+                "synonyms": [
+                  "esta canción",
+                  "la canción",
+                  "esta",
+                  "la actual"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}
