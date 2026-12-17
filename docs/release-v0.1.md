@@ -17,7 +17,8 @@ fase como terminada ni etiquetes `v0.1.0` hasta que el punto 2 salga bien.
 
 **Hecho el 17 de diciembre de 2026** con un Echo real, un ytm-rs nightly y el relay desplegado en
 Cloudflare, con Alexa+ desactivado: abrir la skill, "pon X", pausa, siguiente, volumen y encadenar
-comandos funcionan. Sigue pendiente la lista de abajo en inglés y la prueba con el puente apagado.
+comandos funcionan. Con el puente apagado, Alexa avisa que la computadora no está conectada y qué hacer. Sigue
+pendiente el mismo flujo en inglés con el Echo.
 Alexa a veces se confunde y abre otra cosa en lugar de la skill; es de su reconocimiento del nombre,
 no del código, y queda como limitación conocida.
 
