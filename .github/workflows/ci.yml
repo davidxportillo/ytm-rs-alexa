@@ -42,3 +42,5 @@ jobs:
           workspaces: relay
       - run: cargo fmt --check
       - run: cargo clippy --target wasm32-unknown-unknown -- -D warnings
+      # Pure logic such as the token check is tested on the host.
+      - run: cargo test

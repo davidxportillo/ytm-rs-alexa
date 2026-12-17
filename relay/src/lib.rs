@@ -5,7 +5,9 @@
 //!
 //! Every deployment serves one person, so there is one Durable Object, `Home`. The bridge
 //! connects to `/bridge` and keeps the socket open; the skill's requests are forwarded
-//! down that socket (not built yet). Nothing here is authenticated yet.
+//! down that socket (not built yet). Every route but `/` needs the shared token.
+
+mod auth;
 
 use serde_json::json;
 use worker::*;
@@ -20,15 +22,47 @@ async fn fetch(req: Request, env: Env, _ctx: Context) -> Result<Response> {
     match req.url()?.path() {
         "/" => Response::ok("ytm-rs-alexa relay"),
         "/bridge" => {
+            if let Some(refused) = authorize(&req, &env)? {
+                return Ok(refused);
+            }
             let upgrade = req.headers().get("Upgrade")?.unwrap_or_default();
             if !upgrade.eq_ignore_ascii_case("websocket") {
                 return Response::error("expected a websocket upgrade", 426);
             }
             home(&env)?.fetch_with_request(req).await
         }
-        "/status" => home(&env)?.fetch_with_request(req).await,
+        "/status" => {
+            if let Some(refused) = authorize(&req, &env)? {
+                return Ok(refused);
+            }
+            home(&env)?.fetch_with_request(req).await
+        }
         _ => Response::error("not found", 404),
     }
+}
+
+/// `Some(response)` when the request must not go on. The token is the `TOKEN` secret
+/// (`wrangler secret put TOKEN`, or `.dev.vars` locally). Without a good one the relay
+/// refuses everything instead of running open.
+fn authorize(req: &Request, env: &Env) -> Result<Option<Response>> {
+    let expected = env
+        .secret("TOKEN")
+        .map(|s| s.to_string())
+        .or_else(|_| env.var("TOKEN").map(|v| v.to_string()))
+        .unwrap_or_default();
+    if expected.len() < auth::MIN_TOKEN_LEN {
+        return Response::error(
+            "relay is not configured: set a TOKEN of at least 32 characters",
+            500,
+        )
+        .map(Some);
+    }
+    if auth::token_matches(&expected, req.headers().get("Authorization")?.as_deref()) {
+        return Ok(None);
+    }
+    let mut refused = Response::error("unauthorized", 401)?;
+    refused.headers_mut().set("WWW-Authenticate", "Bearer")?;
+    Ok(Some(refused))
 }
 
 fn home(env: &Env) -> Result<Stub> {

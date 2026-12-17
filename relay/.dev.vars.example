@@ -1,0 +1,4 @@
+# Copy to .dev.vars (ignored by git) for `wrangler dev`.
+# In production use: npx wrangler secret put TOKEN
+# Generate one with: openssl rand -hex 32
+TOKEN=replace-me-with-at-least-32-random-characters
