@@ -27,3 +27,6 @@ Thumbs.db
 
 # Local bootstrap helper, not part of the project
 PRIMER_PROMPT.md
+
+# Release packaging output
+dist/

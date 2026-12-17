@@ -79,7 +79,10 @@ Run it again with the same `/status` request as before: `bridge_connected` shoul
 no ports. `--debug` shows what it sends and receives. To try the search alone:
 `cargo run --release -p ytm-alexa-bridge -- --search bad bunny`.
 
-(Prebuilt binaries are planned for a later release.)
+Instead of building, you can download the archive for your system from the project's Releases
+page, once there is one (Windows, macOS and Linux x86_64; macOS on Apple silicon too). Check it
+against `SHA256SUMS`, unpack it, put your `bridge.toml` next to the program and run
+`ytm-alexa-bridge`. `ytm-alexa-bridge --version` says which release it is.
 
 ## 5. Create the skill
 

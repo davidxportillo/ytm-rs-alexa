@@ -79,7 +79,10 @@ reconecta solo si se cae la red o se reinicia el relay, y no abre puertos. Con `
 lo que envía y recibe. Para probar solo la búsqueda:
 `cargo run --release -p ytm-alexa-bridge -- --search bad bunny`.
 
-(Más adelante habrá binarios ya compilados.)
+En lugar de compilar, puedes bajar el archivo para tu sistema desde la página de Releases del
+proyecto, cuando exista una (Windows, macOS y Linux x86_64; macOS también en Apple silicon).
+Compáralo con `SHA256SUMS`, descomprímelo, pon tu `bridge.toml` junto al programa y ejecuta
+`ytm-alexa-bridge`. `ytm-alexa-bridge --version` dice qué versión es.
 
 ## 5. Crea la skill
 
