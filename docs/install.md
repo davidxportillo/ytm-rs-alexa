@@ -38,8 +38,8 @@ listens only on `127.0.0.1:26540` of your own computer.
 
 Voice "play X" needs a recent ytm-rs: the `enqueue` command, which it relies on, is in the
 0.4.3 nightly builds and later. Version 0.4.2 answers pause, next, volume and the like, but it
-silently ignores `enqueue`, so "play X" fails with "Something went wrong". Check the version in
-ytm-rs's About page.
+silently ignores `enqueue`, so "play X" fails with "Something went wrong". Check the version of your install (on Windows,
+the file properties of ytm-rs.exe).
 
 ## 3. Deploy the relay
 
