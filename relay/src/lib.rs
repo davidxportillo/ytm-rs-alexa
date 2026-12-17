@@ -4,10 +4,18 @@
 //! SQLite-backed Durable Object layout, keepalive handling and WebSocket hibernation.
 //!
 //! Every deployment serves one person, so there is one Durable Object, `Home`. The bridge
-//! connects to `/bridge` and keeps the socket open. The skill POSTs a command to `/command`
-//! and gets the bridge's answer back as JSON. Every route but `/` needs the shared token.
+//! connects to `/bridge` and keeps the socket open. A command POSTed to `/command` goes down
+//! that socket and the bridge's answer comes back as JSON; both need the shared token.
+//!
+//! `/alexa` is the skill's own endpoint. Alexa can't send the token, so it is checked another
+//! way: the request must carry Amazon's signature (`verify`) and name this skill's ID.
+//! It lives here, not in a Worker of its own, so there is one thing to deploy and the
+//! skill reaches the bridge without a token passing between two Workers.
 
+mod alexa;
 mod auth;
+mod speech;
+mod verify;
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -21,6 +29,8 @@ use ytm_alexa_protocol::{
     decode, encode, Command, ErrorKind, FromBridge, NowPlaying, Outcome, Request as BridgeRequest,
     PROTOCOL_VERSION,
 };
+
+use alexa::{Envelope, Step};
 
 /// Alexa gives a skill about eight seconds to answer, so there is little point in waiting
 /// longer than this for the bridge.
@@ -50,6 +60,7 @@ async fn fetch(req: Request, env: Env, _ctx: Context) -> Result<Response> {
             }
             home(&env)?.fetch_with_request(req).await
         }
+        "/alexa" => alexa_endpoint(req, &env).await,
         "/command" => {
             if let Some(refused) = authorize(&req, &env)? {
                 return Ok(refused);
@@ -63,15 +74,20 @@ async fn fetch(req: Request, env: Env, _ctx: Context) -> Result<Response> {
     }
 }
 
+/// A setting: a secret (`wrangler secret put NAME`), or a plain variable, or a line of
+/// `.dev.vars` locally. Empty when it isn't set.
+fn setting(env: &Env, name: &str) -> String {
+    env.secret(name)
+        .map(|s| s.to_string())
+        .or_else(|_| env.var(name).map(|v| v.to_string()))
+        .unwrap_or_default()
+}
+
 /// `Some(response)` when the request must not go on. The token is the `TOKEN` secret
 /// (`wrangler secret put TOKEN`, or `.dev.vars` locally). Without a good one the relay
 /// refuses everything instead of running open.
 fn authorize(req: &Request, env: &Env) -> Result<Option<Response>> {
-    let expected = env
-        .secret("TOKEN")
-        .map(|s| s.to_string())
-        .or_else(|_| env.var("TOKEN").map(|v| v.to_string()))
-        .unwrap_or_default();
+    let expected = setting(env, "TOKEN");
     if expected.len() < auth::MIN_TOKEN_LEN {
         return Response::error(
             "relay is not configured: set a TOKEN of at least 32 characters",
@@ -279,4 +295,165 @@ impl Home {
 /// The reply to the skill: always an [`Outcome`] as JSON, with a status that says how it went.
 fn outcome(outcome: Outcome, status: u16) -> Result<Response> {
     Ok(Response::from_json(&outcome)?.with_status(status))
+}
+
+/// Amazon's requests are small; anything bigger isn't one.
+const MAX_ALEXA_BODY: usize = 128 * 1024;
+/// A certificate chain is a few kilobytes.
+const MAX_CERT_CHAIN: usize = 64 * 1024;
+/// How long a verified signing key is reused before the chain is fetched again.
+const KEY_TTL_SECS: i64 = 6 * 3600;
+
+thread_local! {
+    /// Signing keys whose chain checked out, by the URL they came from, and when.
+    static KEYS: RefCell<HashMap<String, (i64, std::rc::Rc<verify::SigningKey>)>> =
+        RefCell::default();
+}
+
+fn now_unix() -> i64 {
+    i64::try_from(Date::now().as_millis() / 1000).unwrap_or(i64::MAX)
+}
+
+fn refused(why: impl std::fmt::Display) -> Result<Response> {
+    // Which check failed goes to the log, not to whoever sent the request.
+    console_log!("alexa request refused: {why}");
+    Response::error("bad request", 400)
+}
+
+/// Whether this is `wrangler dev` on this machine, the only place checks may be skipped.
+fn is_local(req: &Request) -> bool {
+    req.url()
+        .ok()
+        .and_then(|u| u.host_str().map(|h| matches!(h, "127.0.0.1" | "localhost")))
+        .unwrap_or(false)
+}
+
+async fn alexa_endpoint(mut req: Request, env: &Env) -> Result<Response> {
+    if req.method() != Method::Post {
+        return Response::error("use POST", 405);
+    }
+    let skill_id = setting(env, "ALEXA_SKILL_ID");
+    if skill_id.is_empty() {
+        return Response::error("relay is not configured: set ALEXA_SKILL_ID", 500);
+    }
+    let body = req.bytes().await?;
+    if body.len() > MAX_ALEXA_BODY {
+        return Response::error("too large", 413);
+    }
+    let Ok(envelope) = serde_json::from_slice::<Envelope>(&body) else {
+        return refused("unreadable request");
+    };
+
+    // For trying the skill's wording with curl, never on a deployed Worker.
+    let skip = is_local(&req) && setting(env, "ALEXA_SKIP_VERIFICATION") == "true";
+    if !skip {
+        if let Err(why) = verify_alexa(&req, &body, envelope.timestamp()).await {
+            return refused(why);
+        }
+    }
+    if envelope.application_id() != Some(skill_id.as_str()) {
+        return refused("another skill's request");
+    }
+
+    let lang = envelope.lang();
+    let (text, end) = match envelope.step() {
+        Step::Speak { text, end } => (Some(text), end),
+        Step::Silent => (None, true),
+        Step::Run(command) => {
+            let outcome = ask_home(env, &command).await;
+            (Some(speech::reply(lang, &command, &outcome)), true)
+        }
+    };
+    Response::from_json(&alexa::response(text.as_deref(), end))
+}
+
+/// Everything Alexa's docs ask an HTTPS endpoint to check about a request, apart from
+/// the skill ID.
+async fn verify_alexa(
+    req: &Request,
+    body: &[u8],
+    timestamp: &str,
+) -> std::result::Result<(), String> {
+    let header = |name: &str| req.headers().get(name).ok().flatten();
+    let (Some(chain_url), Some(signature)) =
+        (header("SignatureCertChainUrl"), header("Signature-256"))
+    else {
+        return Err("missing signature headers".into());
+    };
+    let now = now_unix();
+    if !verify::timestamp_fresh(timestamp, now) {
+        return Err(verify::Refused::Timestamp.to_string());
+    }
+    if !verify::cert_chain_url_ok(&chain_url) {
+        return Err(verify::Refused::CertUrl.to_string());
+    }
+    let key = signing_key(&chain_url, now).await?;
+    verify::verify_body(&key, &signature, body).map_err(|e| e.to_string())
+}
+
+/// The key of the chain at `url`, from memory if it was checked lately.
+async fn signing_key(
+    url: &str,
+    now: i64,
+) -> std::result::Result<std::rc::Rc<verify::SigningKey>, String> {
+    let known = KEYS.with(|keys| {
+        keys.borrow()
+            .get(url)
+            .filter(|(at, key)| now - at < KEY_TTL_SECS && now < key.valid_until)
+            .map(|(_, key)| key.clone())
+    });
+    if let Some(key) = known {
+        return Ok(key);
+    }
+    let mut response = Fetch::Url(Url::parse(url).map_err(|e| e.to_string())?)
+        .send()
+        .await
+        .map_err(|e| format!("couldn't fetch the certificate chain: {e}"))?;
+    if response.status_code() != 200 {
+        return Err(format!(
+            "certificate chain answered {}",
+            response.status_code()
+        ));
+    }
+    let pem = response.bytes().await.map_err(|e| e.to_string())?;
+    if pem.len() > MAX_CERT_CHAIN {
+        return Err("certificate chain is too large".into());
+    }
+    let key = std::rc::Rc::new(
+        verify::verify_chain(&pem, now, &verify::mozilla_roots()).map_err(|e| e.to_string())?,
+    );
+    KEYS.with(|keys| {
+        let mut keys = keys.borrow_mut();
+        // Only the URLs Amazon uses are accepted, so this stays tiny; keep it so.
+        if keys.len() >= 8 {
+            keys.clear();
+        }
+        keys.insert(url.to_owned(), (now, key.clone()));
+    });
+    Ok(key)
+}
+
+/// Run a command through the Durable Object, which asks the bridge.
+async fn ask_home(env: &Env, command: &Command) -> Outcome {
+    let failed = || Outcome::Error {
+        kind: ErrorKind::Internal,
+    };
+    let Ok(body) = encode(command) else {
+        return failed();
+    };
+    let mut init = RequestInit::new();
+    init.with_method(Method::Post).with_body(Some(body.into()));
+    let Ok(request) = Request::new_with_init("https://home/command", &init) else {
+        return failed();
+    };
+    let Ok(stub) = home(env) else {
+        return failed();
+    };
+    let Ok(mut response) = stub.fetch_with_request(request).await else {
+        return failed();
+    };
+    match response.text().await {
+        Ok(text) => decode::<Outcome>(&text).unwrap_or_else(|_| failed()),
+        Err(_) => failed(),
+    }
 }
