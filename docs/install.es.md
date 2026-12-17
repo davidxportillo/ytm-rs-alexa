@@ -82,7 +82,10 @@ lo que envía y recibe. Para probar solo la búsqueda:
 En lugar de compilar, puedes bajar el archivo para tu sistema desde la página de Releases del
 proyecto, cuando exista una (Windows, macOS y Linux x86_64; macOS también en Apple silicon).
 Compáralo con `SHA256SUMS`, descomprímelo, pon tu `bridge.toml` junto al programa y ejecuta
-`ytm-alexa-bridge`. `ytm-alexa-bridge --version` dice qué versión es.
+`ytm-alexa-bridge`. `ytm-alexa-bridge --version` dice qué versión es. Los programas no están firmados, así que
+SmartScreen de Windows ("Más información" › "Ejecutar de todas formas") o Gatekeeper de macOS
+(clic derecho › Abrir, o `xattr -d com.apple.quarantine ytm-alexa-bridge`) pueden detenerlo la
+primera vez. Compilarlo tú mismo lo evita.
 
 ## 5. Crea la skill
 

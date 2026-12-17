@@ -82,7 +82,10 @@ no ports. `--debug` shows what it sends and receives. To try the search alone:
 Instead of building, you can download the archive for your system from the project's Releases
 page, once there is one (Windows, macOS and Linux x86_64; macOS on Apple silicon too). Check it
 against `SHA256SUMS`, unpack it, put your `bridge.toml` next to the program and run
-`ytm-alexa-bridge`. `ytm-alexa-bridge --version` says which release it is.
+`ytm-alexa-bridge`. `ytm-alexa-bridge --version` says which release it is. The programs are not code-signed, so
+Windows SmartScreen ("More info" › "Run anyway") or macOS Gatekeeper (right-click › Open, or
+`xattr -d com.apple.quarantine ytm-alexa-bridge`) may stop it the first time. Building it
+yourself avoids that.
 
 ## 5. Create the skill
 
