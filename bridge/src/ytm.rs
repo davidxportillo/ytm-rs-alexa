@@ -8,6 +8,7 @@ use std::str::FromStr;
 
 use serde::Deserialize;
 use serde_json::{Value, json};
+use ytm_alexa_protocol::NowPlaying;
 
 /// `ws://127.0.0.1:26540`. Not `localhost`: that can resolve to IPv6, which isn't bound.
 pub const DEFAULT_URL: &str = "ws://127.0.0.1:26540";
@@ -86,6 +87,16 @@ pub struct Snapshot {
 impl Snapshot {
     pub fn parse(text: &str) -> Result<Self, serde_json::Error> {
         serde_json::from_str(text)
+    }
+
+    /// What the relay needs to know, or `None` when nothing is loaded.
+    pub fn now_playing(&self) -> Option<NowPlaying> {
+        self.id.as_ref()?;
+        Some(NowPlaying {
+            title: self.title.clone(),
+            artist: self.artist.clone(),
+            playing: self.playing,
+        })
     }
 }
 
@@ -304,6 +315,14 @@ mod tests {
         assert_eq!((s.position, s.duration), (42, 200));
         assert_eq!(s.up_next.len(), 1);
         assert_eq!(s.up_next[0].duration, Some(180));
+        assert_eq!(
+            s.now_playing(),
+            Some(NowPlaying {
+                title: "Song".into(),
+                artist: "Artist".into(),
+                playing: true
+            })
+        );
     }
 
     #[test]
@@ -315,6 +334,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(s.id, None);
+        assert_eq!(s.now_playing(), None);
         assert!(s.up_next.is_empty());
         assert!(s.to_string().contains("(nothing)"));
     }

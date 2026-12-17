@@ -1,55 +1,71 @@
-//! Bridge between the relay and ytm-rs.
+//! Bridge between the relay and ytm-rs: it connects out to the relay (no open ports) and
+//! talks to ytm-rs on this computer.
 //!
-//! For now it is a terminal client for the ytm-rs remote control: it prints every
-//! snapshot and sends the commands you type. The relay side arrives later in phase 1.
+//! Phase 1, in progress: it keeps both connections up and tells the relay what is playing.
+//! Running commands from the relay comes next.
 
+mod config;
+mod player;
+mod relay;
+mod retry;
 mod ytm;
 
-use std::time::Duration;
+use std::path::PathBuf;
 
 use anyhow::{Context, Result};
-use futures_util::{SinkExt, StreamExt};
 use tokio::io::{AsyncBufReadExt, BufReader};
-use tokio::sync::mpsc;
-use tokio_tungstenite::tungstenite::Message;
-use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
+use tokio::sync::{mpsc, watch};
 
-use ytm::{Command, DEFAULT_URL, Snapshot};
-
-/// ytm-rs only accepts 4096 byte messages, but its snapshots can be much bigger
-/// (up to 50 songs in `up_next`), so what we accept is generous.
-const MAX_INCOMING: usize = 4 * 1024 * 1024;
-
-const FIRST_RETRY: Duration = Duration::from_millis(500);
-const LONGEST_RETRY: Duration = Duration::from_secs(10);
+use config::Config;
 
 const HELP: &str = "\
-commands: toggle, next, prev, volume_up, volume_down, shuffle,
-          set_volume <0.0-1.0>, seek <seconds>, like [on|off], dislike [on|off],
-          repeat [off|all|one], jump <index> [id], remove <index> [id],
-          move <from> <to> [id], enqueue <video id> [next]
-Ctrl+C quits.";
+usage: ytm-alexa-bridge [--config <path>] [--debug]
 
-#[tokio::main(flavor = "current_thread")]
-async fn main() -> Result<()> {
-    let mut args = std::env::args().skip(1);
-    let url = match args.next().as_deref() {
-        Some("-h" | "--help") => {
-            println!("usage: ytm-alexa-bridge [ws://127.0.0.1:26540]\n{HELP}");
-            return Ok(());
-        }
-        Some(url) => url.to_owned(),
-        None => DEFAULT_URL.to_owned(),
+  --config <path>  settings file (default: ./bridge.toml if it exists)
+  --debug          print every ytm-rs snapshot and send the commands you type:
+                   toggle, next, prev, volume_up, volume_down, shuffle,
+                   set_volume <0.0-1.0>, seek <seconds>, like [on|off], dislike [on|off],
+                   repeat [off|all|one], jump <index> [id], remove <index> [id],
+                   move <from> <to> [id], enqueue <video id> [next]
+
+Settings can also come from YTM_ALEXA_RELAY_URL, YTM_ALEXA_TOKEN and YTM_ALEXA_YTM_URL.
+See bridge.example.toml.";
+
+struct Args {
+    config: Option<PathBuf>,
+    debug: bool,
+}
+
+fn parse_args(mut args: impl Iterator<Item = String>) -> Result<Option<Args>> {
+    let mut parsed = Args {
+        config: None,
+        debug: false,
     };
-
-    let (lines_tx, mut lines_rx) = mpsc::unbounded_channel();
-    tokio::spawn(read_stdin(lines_tx));
-
-    println!("{HELP}");
-    tokio::select! {
-        result = run(&url, &mut lines_rx) => result,
-        _ = tokio::signal::ctrl_c() => Ok(()),
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "-h" | "--help" => return Ok(None),
+            "--debug" => parsed.debug = true,
+            "--config" => {
+                parsed.config = Some(args.next().context("--config needs a path")?.into());
+            }
+            other => anyhow::bail!("unknown argument {other:?}; see --help"),
+        }
     }
+    Ok(Some(parsed))
+}
+
+fn load_config(path: Option<PathBuf>) -> Result<Config> {
+    // An explicit path must exist; the default one is optional.
+    let (path, required) = match path {
+        Some(p) => (p, true),
+        None => (PathBuf::from("bridge.toml"), false),
+    };
+    let text = match std::fs::read_to_string(&path) {
+        Ok(text) => Some(text),
+        Err(e) if !required && e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => return Err(e).with_context(|| format!("can't read {}", path.display())),
+    };
+    Config::load(text.as_deref(), |name| std::env::var(name).ok())
 }
 
 /// Typed lines go to a channel, so they survive a reconnect.
@@ -62,65 +78,24 @@ async fn read_stdin(tx: mpsc::UnboundedSender<String>) {
     }
 }
 
-/// Connect, and connect again with a growing wait whenever the connection ends.
-async fn run(url: &str, lines: &mut mpsc::UnboundedReceiver<String>) -> Result<()> {
-    let mut wait = FIRST_RETRY;
-    loop {
-        match session(url, lines, &mut wait).await {
-            Ok(()) => eprintln!("connection closed by ytm-rs"),
-            Err(e) => eprintln!("{e:#}"),
-        }
-        eprintln!("reconnecting in {:.1}s", wait.as_secs_f32());
-        tokio::time::sleep(wait).await;
-        wait = (wait * 2).min(LONGEST_RETRY);
-    }
-}
+#[tokio::main(flavor = "current_thread")]
+async fn main() -> Result<()> {
+    let Some(args) = parse_args(std::env::args().skip(1))? else {
+        println!("{HELP}");
+        return Ok(());
+    };
+    let config = load_config(args.config)?;
 
-/// One connection. `wait` goes back to its start once connected.
-async fn session(
-    url: &str,
-    lines: &mut mpsc::UnboundedReceiver<String>,
-    wait: &mut Duration,
-) -> Result<()> {
-    let config = WebSocketConfig::default()
-        .max_message_size(Some(MAX_INCOMING))
-        .max_frame_size(Some(MAX_INCOMING));
-    // A plain URL sends no `Origin` header, which ytm-rs would refuse.
-    let (ws, _) = tokio_tungstenite::connect_async_with_config(url, Some(config), false)
-        .await
-        .with_context(|| {
-            format!(
-                "can't connect to {url}; is remote control on in ytm-rs (Settings > Connections)?"
-            )
-        })?;
-    eprintln!("connected to {url}");
-    *wait = FIRST_RETRY;
+    let lines = args.debug.then(|| {
+        let (tx, rx) = mpsc::unbounded_channel();
+        tokio::spawn(read_stdin(tx));
+        rx
+    });
+    let (now_tx, now_rx) = watch::channel(None);
 
-    let (mut write, mut read) = ws.split();
-    let mut stdin_open = true;
-    loop {
-        tokio::select! {
-            msg = read.next() => match msg {
-                Some(Ok(Message::Text(text))) => match Snapshot::parse(text.as_str()) {
-                    Ok(snapshot) => println!("{snapshot}"),
-                    Err(e) => eprintln!("unreadable snapshot: {e}"),
-                },
-                Some(Ok(Message::Close(_))) | None => return Ok(()),
-                // Pings are answered by the library.
-                Some(Ok(_)) => {}
-                Some(Err(e)) => return Err(e).context("connection lost"),
-            },
-            line = lines.recv(), if stdin_open => match line {
-                None => stdin_open = false,
-                Some(line) if line.trim().is_empty() => {}
-                Some(line) => match line.parse::<Command>() {
-                    Ok(cmd) => write
-                        .send(Message::text(cmd.to_json()))
-                        .await
-                        .context("can't send the command")?,
-                    Err(e) => eprintln!("{e}"),
-                },
-            },
-        }
+    tokio::select! {
+        _ = player::run(&config.ytm_url, lines, args.debug, now_tx) => Ok(()),
+        result = relay::run(&config, now_rx) => result,
+        _ = tokio::signal::ctrl_c() => Ok(()),
     }
 }
