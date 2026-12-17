@@ -12,5 +12,6 @@ futures-util = "0.3.34"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 tokio = { version = "1.54.2", features = ["rt", "macros", "io-std", "io-util", "sync", "time", "signal"] }
-tokio-tungstenite = "0.30.0"
+tokio-tungstenite = { version = "0.30.0", features = ["rustls-tls-webpki-roots"] }
+toml = "1.2.3"
 ytm-alexa-protocol = { path = "../protocol" }

@@ -1,0 +1,12 @@
+# Copy to bridge.toml (git ignores it) and fill it in. Environment variables override it:
+# YTM_ALEXA_RELAY_URL, YTM_ALEXA_TOKEN, YTM_ALEXA_YTM_URL.
+
+# Your deployed relay. Keep the /bridge at the end.
+relay_url = "wss://ytm-alexa-relay.YOUR-SUBDOMAIN.workers.dev/bridge"
+
+# The shared secret, the same one the relay has as TOKEN.
+# Make one with: openssl rand -hex 32
+token = "replace-me-with-at-least-32-random-characters"
+
+# ytm-rs's remote control (Settings > Connections). Optional.
+# ytm_url = "ws://127.0.0.1:26540"
